@@ -1,0 +1,238 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>馆藏检索 - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{% url 'home' %}">📚 图书馆读者服务</a>
+            <div class="d-flex">
+                {% if user.is_authenticated %}
+                <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm me-2">个人中心</a>
+                <a href="{% url 'circulation:my_books' %}" class="btn btn-outline-light btn-sm me-2">我的借阅</a>
+                <a href="{% url 'profile' %}" class="btn btn-outline-light btn-sm me-2">个人资料</a>
+                <a href="{% url 'logout' %}" class="btn btn-light btn-sm">退出</a>
+                {% else %}
+                <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm me-2">登录</a>
+                <a href="{% url 'register' %}" class="btn btn-light btn-sm">注册</a>
+                {% url 'seats:seat_map' as seat_url %}
+                <a href="{% url 'login' %}?next={{ seat_url|urlencode }}" class="btn btn-outline-light btn-sm ms-2">座位预约 · 需登录</a>
+                {% url 'recommendations:index' as ai_url %}
+                <a href="{% url 'login' %}?next={{ ai_url|urlencode }}" class="btn btn-outline-light btn-sm ms-2">AI 推荐 · 需登录授权</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4 fade-in">
+        {% if not user.is_authenticated %}
+        <div class="alert alert-info d-flex align-items-center justify-content-between flex-wrap gap-2" role="status">
+            <span>游客浏览模式：可以检索和查看书目。借阅、预约、书评及数字资源下载需要登录读者账号。</span>
+            <a class="btn btn-primary btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">登录后继续</a>
+        </div>
+        {% endif %}
+        <h3 class="mb-4">馆藏检索</h3>
+
+        <!-- 检索 + Filter + Sort -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-5">
+                <input type="text" id="live检索Input" class="form-control" placeholder="输入书名、作者或 ISBN 搜索" autocomplete="off">
+            </div>
+            <div class="col-md-3">
+                <select id="categoryFilter" class="form-select">
+            <option value="">全部分类</option>
+            {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.category_name }}</option>
+            {% endfor %}
+        </select>
+            </div>
+            <div class="col-md-2">
+                <select id="sortFilter" class="form-select">
+            <option value="title">书名升序</option>
+            <option value="title_desc">书名降序</option>
+            <option value="available">可借数量优先</option>
+            <option value="newest">最新录入</option>
+        </select>
+            </div>
+            <div class="col-md-2">
+                <button type="button" id="clear检索" class="btn btn-outline-secondary btn-custom w-100">
+            清空
+        </button>
+            </div>
+        </div>
+
+        <!-- Loading indicator -->
+        <div id="searchLoading" class="text-center my-3" style="display: none;">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="text-muted mt-2">正在搜索…</p>
+        </div>
+
+        <!-- Results -->
+        <div id="booksContainer" class="row g-4">
+            {% for book in books %}
+            <div class="col-md-4 col-lg-3 book-card">
+                <div class="card card-custom h-100">
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title">{{ book.title }}</h5>
+                        <p class="text-muted small mb-1">{{ book.author.author_name|default:"Unknown Author" }}</p>
+                        <p class="mb-2">
+                            <span class="badge bg-secondary">{{ book.category.category_name|default:"General" }}</span>
+                        </p>
+                        <p class="mb-3">
+                            {% if book.available_copies > 0 %}
+                            <span class="text-success fw-semibold">可借 {{ book.available_copies }} 册</span> {% else %}
+                            <span class="text-danger fw-semibold">暂不可借</span> {% endif %}
+                        </p>
+                        <a href="{% url 'books:book_detail' book.id %}" class="btn btn-primary btn-custom btn-sm mt-auto">
+                        查看详情
+                    </a>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12">
+                <div class="alert alert-info">没有找到符合条件的图书。</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-4" aria-label="馆藏检索分页">
+        <ul class="pagination justify-content-center flex-wrap">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="{% querystring page=page_obj.previous_page_number %}">上一页</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">上一页</span></li>
+            {% endif %}
+
+            {% for num in page_obj.paginator.page_range %}
+                {% if page_obj.number == num %}
+                <li class="page-item active" aria-current="page">
+                    <span class="page-link">{{ num }}</span>
+                </li>
+                {% elif num > page_obj.number|add:"-3" and num < page_obj.number|add:"3" %}
+                <li class="page-item">
+                    <a class="page-link" href="{% querystring page=num %}">{{ num }}</a>
+                </li>
+                {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="{% querystring page=page_obj.next_page_number %}">下一页</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">下一页</span></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+
+    <script src="{% static 'css/js/main.js' %}"></script>
+    <script>
+        const searchInput = document.getElementById('live检索Input');
+        const categoryFilter = document.getElementById('categoryFilter');
+        const sortFilter = document.getElementById('sortFilter');
+        const booksContainer = document.getElementById('booksContainer');
+        const searchLoading = document.getElementById('searchLoading');
+        const clearBtn = document.getElementById('clear检索');
+
+        let searchTimeout = null;
+
+        function performLive检索() {
+            const query = searchInput.value.trim();
+            const category = categoryFilter.value;
+            const sort = sortFilter.value;
+
+            searchLoading.style.display = 'block';
+
+            fetch(`{% url 'books:live_search' %}?q=${encodeURIComponent(query)}&category=${category}&sort=${sort}`)
+                .then(response => response.json())
+                .then(data => {
+                    searchLoading.style.display = 'none';
+                    renderBooks(data.books);
+                })
+                .catch(error => {
+                    searchLoading.style.display = 'none';
+                    console.error('检索 error:', error);
+                    showToast('搜索失败，请稍后重试。', 'error');
+                });
+        }
+
+        function renderBooks(books) {
+            if (books.length === 0) {
+                booksContainer.innerHTML = `
+                <div class="col-12">
+                    <div class="alert alert-info">没有找到符合条件的图书。</div>
+                </div>
+            `;
+                return;
+            }
+
+            let html = '';
+            books.forEach(book => {
+                const availableText = book.available > 0 ?
+                    `<span class="text-success fw-semibold">可借 ${book.available} 册</span>` :
+                    `<span class="text-danger fw-semibold">暂不可借</span>`;
+
+                html += `
+                <div class="col-md-4 col-lg-3 book-card fade-in">
+                    <div class="card card-custom h-100">
+                        <div class="card-body d-flex flex-column">
+                            <h5 class="card-title">${book.title}</h5>
+                            <p class="text-muted small mb-1">${book.author}</p>
+                            <p class="mb-2">
+                                <span class="badge bg-secondary">${book.category}</span>
+                            </p>
+                            <p class="mb-3">${availableText}</p>
+                            <a href="${book.url}" class="btn btn-primary btn-custom btn-sm mt-auto">
+                                查看详情
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+            });
+
+            booksContainer.innerHTML = html;
+        }
+
+        // Live search while typing
+        searchInput.addEventListener('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(performLive检索, 400);
+        });
+
+        // Category filter
+        categoryFilter.addEventListener('change', performLive检索);
+
+        // Sort filter
+        sortFilter.addEventListener('change', performLive检索);
+
+        // Clear button
+        clearBtn.addEventListener('click', function() {
+            searchInput.value = '';
+            categoryFilter.value = '';
+            sortFilter.value = 'title';
+            performLive检索();
+        });
+    </script>
+
+</body>
+
+</html>

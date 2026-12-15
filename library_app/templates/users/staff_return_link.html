@@ -1,0 +1,19 @@
+{% if user.is_authenticated and user.role.role_name == 'Admin' or user.is_authenticated and user.role.role_name == 'Librarian' %}
+<nav class="staff-page-navigation" aria-label="管理员页面导航">
+    <span class="staff-page-navigation__label">页面导航</span>
+    <div class="staff-page-navigation__actions">
+        <button class="staff-page-navigation__back" type="button" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.assign('{% url 'staff_dashboard' %}'); }">← 返回</button>
+        <a class="staff-page-navigation__home" href="{% url 'staff_dashboard' %}">返回管理主页</a>
+    </div>
+</nav>
+<style>
+    .staff-page-navigation { position: sticky; top: 0; z-index: 1040; display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 16px; padding: 7px max(18px, calc((100vw - 1320px) / 2)); border-bottom: 1px solid #cbd7e2; background: #f4f7fa; box-shadow: 0 2px 8px rgba(24, 43, 62, .12); }
+    .staff-page-navigation__label { color: #334155; font-size: 14px; font-weight: 650; }
+    .staff-page-navigation__actions { display: flex; align-items: center; gap: 10px; }
+    .staff-page-navigation__back, .staff-page-navigation__home { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 6px 15px; border: 1px solid #1e5a83; border-radius: 4px; background: #fff; color: #174d73; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .staff-page-navigation__home { background: #174d73; color: #fff; }
+    .staff-page-navigation__back:hover { background: #e7f0f6; color: #123d5c; }
+    .staff-page-navigation__home:hover { background: #123d5c; color: #fff; }
+    @media (max-width: 520px) { .staff-page-navigation { align-items: flex-start; flex-direction: column; gap: 6px; padding: 9px 12px; } .staff-page-navigation__actions { width: 100%; } .staff-page-navigation__back, .staff-page-navigation__home { flex: 1; } }
+</style>
+{% endif %}

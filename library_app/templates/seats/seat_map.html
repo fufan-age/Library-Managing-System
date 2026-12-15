@@ -1,0 +1,62 @@
+{% extends 'seats/base.html' %}
+{% block title %}选座预约{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div><h1>选座预约</h1><p>选择空闲座位，预约后 15 分钟内签到</p></div>
+    <a class="btn btn-outline-secondary" href="{% url 'seats:activity' %}">我的预约</a>
+</div>
+{% if my_reservation %}
+<div class="current-reservation">
+    <span>当前预约</span><strong>{{ my_reservation.seat }}</strong>
+    <span>{{ my_reservation.get_status_display }}</span>
+    {% if my_reservation.status == 'pending' %}<a href="{% url 'seats:check_in' %}">前往签到</a>{% endif %}
+</div>
+{% endif %}
+<section class="floor-section" aria-label="楼层与座位">
+    <div class="floor-toolbar">
+        <div class="floor-tabs" role="tablist" aria-label="楼层">
+            {% for floor in floors %}<a class="floor-tab {% if floor == selected_floor %}is-selected{% endif %}" href="?floor={{ floor|urlencode }}">{{ floor }}</a>{% empty %}<span class="text-secondary">尚未配置座位</span>{% endfor %}
+        </div>
+        <div class="seat-legend"><span><i class="legend-dot available"></i>空闲</span><span><i class="legend-dot occupied"></i>有人</span><span><i class="legend-dot mine"></i>我的</span><span id="last-updated"></span></div>
+    </div>
+    {% if seats %}
+    <div class="seat-grid" id="seat-grid">
+        {% for seat in seats %}
+            {% if seat.reservation and seat.reservation.user_id == user.id %}
+            <button type="button" class="seat-tile seat-mine" data-seat-id="{{ seat.id }}" disabled title="我的预约" aria-label="{{ seat }}，我的预约">{{ seat.code }}</button>
+            {% elif seat.reservation %}
+            <button type="button" class="seat-tile seat-occupied" data-seat-id="{{ seat.id }}" disabled title="有人预约" aria-label="{{ seat }}，有人预约">{{ seat.code }}</button>
+            {% else %}
+            <form method="post" class="seat-form">{% csrf_token %}<input type="hidden" name="seat_id" value="{{ seat.id }}"><button class="seat-tile seat-available" data-seat-id="{{ seat.id }}" type="submit" {% if my_reservation %}disabled{% endif %} title="预约 {{ seat }}" aria-label="{{ seat }}，空闲，可预约">{{ seat.code }}</button></form>
+            {% endif %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">当前楼层没有可用座位。</div>
+    {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const stateUrl = "{% url 'seats:state' %}?floor={{ selected_floor|urlencode }}";
+const readerHasReservation = {{ my_reservation|yesno:'true,false' }};
+const seatGrid = document.getElementById("seat-grid");
+async function refreshSeatStates() {
+    try {
+        const response = await fetch(stateUrl, {headers: {"X-Requested-With": "XMLHttpRequest"}});
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const seat of data.seats) {
+            const tile = seatGrid?.querySelector(`[data-seat-id="${seat.id}"]`);
+            if (!tile) continue;
+            tile.classList.remove("seat-available", "seat-occupied", "seat-mine");
+            tile.classList.add(seat.state === "available" ? "seat-available" : seat.state === "mine" ? "seat-mine" : "seat-occupied");
+            tile.disabled = seat.state !== "available" || readerHasReservation;
+        }
+        const stamp = document.getElementById("last-updated");
+        if (stamp) stamp.textContent = `更新于 ${data.updated_at}`;
+    } catch (_) {}
+}
+if (seatGrid) window.setInterval(refreshSeatStates, 10000);
+</script>
+{% endblock %}

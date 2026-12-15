@@ -1,0 +1,61 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ book.title }} · 读者帖子</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/community.css' %}">
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+<body class="community-page">
+<nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="{% url 'home' %}">📚 在线图书馆</a>
+        <div class="d-flex gap-2 align-items-center">
+            <a class="btn btn-outline-light btn-sm" href="{% url 'books:book_detail' book.id %}">返回图书</a>
+            {% if user.is_authenticated %}<a class="btn btn-light btn-sm" href="{% url 'logout' %}">退出</a>{% else %}<a class="btn btn-light btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">登录</a>{% endif %}
+        </div>
+    </div>
+</nav>
+
+<main class="container community-page-main">
+    {% if messages %}<div class="mb-3">{% for message in messages %}<div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags }}{% endif %} py-2" role="status">{{ message }}</div>{% endfor %}</div>{% endif %}
+    <header class="community-page-heading">
+        <div><p class="community-eyebrow">图书讨论区</p><h1>{{ book.title }}</h1><p class="text-secondary mb-0">{{ book.author.author_name|default:'未知作者' }} · {{ posts|length }} 条帖子</p></div>
+        <a class="btn btn-outline-secondary" href="{% url 'books:book_detail' book.id %}"><i class="bi bi-arrow-left"></i> 图书详情</a>
+    </header>
+
+    {% if user.is_authenticated and user.is_reader %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'community:create_post' book.id %}" class="community-composer">
+        {% csrf_token %}
+        {{ post_form.title }}
+        {{ post_form.body }}
+        <div class="community-compose-footer"><div class="community-image-field"><label for="{{ post_form.image.id_for_label }}">添加图片</label>{{ post_form.image }}<small>支持 JPEG、PNG、WebP，单张不超过 5 MB</small></div><button type="submit" class="btn btn-primary"><i class="bi bi-send"></i> 发布帖子</button></div>
+    </form>
+    {% elif not user.is_authenticated %}
+    <section class="community-login-banner"><span>登录读者账号后可发布帖子、回复和点赞。</span><a class="btn btn-primary btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">登录后参与</a></section>
+    {% endif %}
+
+    <section class="community-feed community-page-feed" aria-label="读者帖子">
+        {% for post in posts %}
+        <article class="community-post" id="post-{{ post.id }}">
+            <header class="community-post-header"><div><strong>{{ post.author.get_full_name|default:post.author.username }}</strong><time datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:'Y-m-d H:i' }}</time></div>{% if user.is_authenticated and user.is_reader %}<form method="post" action="{% url 'community:delete_post' post.id %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger" type="submit">删除帖子</button></form>{% endif %}</header>
+            {% if post.title %}<h2 class="community-post-title">{{ post.title }}</h2>{% endif %}
+            <div class="community-post-body">{{ post.body|linebreaksbr }}</div>
+            {% if post.image %}<a class="community-post-image-link" href="{{ post.image.url }}" target="_blank" rel="noopener"><img class="community-post-image" src="{{ post.image.url }}" alt="{{ post.title|default:'读者分享的图片' }}" loading="lazy"></a>{% endif %}
+            <div class="community-post-actions">
+                {% if user.is_authenticated and user.is_reader %}<form method="post" action="{% url 'community:toggle_like' post.id %}">{% csrf_token %}<button class="community-like {% if post.viewer_likes %}is-liked{% endif %}" type="submit" aria-pressed="{{ post.viewer_likes|yesno:'true,false' }}"><i class="bi {% if post.viewer_likes %}bi-heart-fill{% else %}bi-heart{% endif %}"></i> {{ post.like_count }}</button></form>{% else %}<span class="community-like-count"><i class="bi bi-heart"></i> {{ post.like_count }}</span>{% endif %}
+                <span class="community-comment-count"><i class="bi bi-chat"></i> {{ post.comments.all|length }} 条回复</span>
+            </div>
+            {% if post.comments.all %}<div class="community-comments">{% for comment in post.comments.all %}<div class="community-comment"><div><strong>{{ comment.author.get_full_name|default:comment.author.username }}</strong><span>{{ comment.body|linebreaksbr }}</span></div>{% if user.is_authenticated and user.is_reader %}<form method="post" action="{% url 'community:delete_comment' comment.id %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-link text-danger">删除</button></form>{% endif %}</div>{% endfor %}</div>{% endif %}
+            {% if user.is_authenticated and user.is_reader %}<form method="post" action="{% url 'community:add_comment' post.id %}" class="community-reply-form">{% csrf_token %}<input type="text" name="body" maxlength="2000" class="form-control form-control-sm" placeholder="写下回复" required><button class="btn btn-sm btn-outline-primary" type="submit">回复</button></form>{% endif %}
+        </article>
+        {% empty %}<div class="community-empty community-empty-page">这本书还没有帖子。</div>{% endfor %}
+    </section>
+</main>
+</body>
+</html>

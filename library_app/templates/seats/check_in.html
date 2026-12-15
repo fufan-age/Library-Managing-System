@@ -1,0 +1,23 @@
+{% extends 'seats/base.html' %}
+{% block title %}扫码签到{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>扫码签到</h1><p>预约后 15 分钟内完成签到</p></div></div>
+{% if reservation and reservation.status == 'pending' %}
+<section class="checkin-layout">
+    <div class="qr-panel">
+        <h2>{{ reservation.seat }}</h2>
+        <img class="checkin-qr" src="data:image/png;base64,{{ qr_data }}" alt="座位签到二维码">
+        <p>用手机扫描二维码打开签到确认页</p>
+        <p class="deadline">签到截止 {{ reservation.checkin_deadline|date:'H:i' }}</p>
+        <form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ reservation.checkin_token }}"><button class="btn btn-primary" type="submit">确认到馆签到</button></form>
+    </div>
+    <aside class="checkin-rules"><h2>签到规则</h2><p>超过截止时间未签到，预约自动释放并扣除 5 分信用分。</p><a href="{% url 'seats:seat_map' %}">返回座位图</a></aside>
+</section>
+{% elif reservation and reservation.status == 'active' %}
+<div class="status-panel"><strong>签到成功</strong><span>{{ reservation.seat }} 正在使用中</span><a href="{% url 'seats:activity' %}">管理暂离或结束使用</a></div>
+{% elif reservation and reservation.status == 'away' %}
+<div class="status-panel"><strong>当前处于暂离</strong><span>{{ reservation.seat }}</span><a href="{% url 'seats:activity' %}">返回座位</a></div>
+{% else %}
+<div class="empty-state">没有待签到的座位预约。<a href="{% url 'seats:seat_map' %}">去预约座位</a></div>
+{% endif %}
+{% endblock %}

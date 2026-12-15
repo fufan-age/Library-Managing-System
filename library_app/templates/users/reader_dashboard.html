@@ -1,0 +1,243 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>读者服务台 - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <script src="{% static 'css/js/main.js' %}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <link rel="stylesheet" href="/static/css/campus.css?v=20261215">
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">图书馆 · 读者服务</a>
+            <div class="d-flex align-items-center">
+                <!-- Dark Mode Button -->
+                <button id="darkModeToggle" class="btn btn-outline-light btn-sm me-2">
+                <i class="bi bi-moon-stars" id="darkModeIcon"></i>
+            </button>
+
+                <span class="text-white me-3 d-none d-md-inline">
+                你好，<strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+            </span>
+                <a href="{% url 'profile' %}" class="btn btn-outline-light btn-sm me-2">个人资料</a>
+                <a href="{% url 'logout' %}" class="btn btn-light btn-sm">退出</a>&nbsp;&nbsp;
+                <div class="dropdown me-2">
+                    <button class="btn btn-outline-light btn-sm position-relative" type="button" id="notifBtn" data-bs-toggle="dropdown">
+        <i class="bi bi-bell"></i>
+        <span id="notifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="display:none;">
+            0
+        </span>
+    </button>
+                    <ul class="dropdown-menu dropdown-menu-end" id="notifList" style="width: 320px; max-height: 400px; overflow-y: auto;">
+                        <li class="dropdown-header d-flex justify-content-between">
+                            <span>消息通知</span>
+                            <a href="#" id="markAllRead" class="small">全部标为已读</a>
+                        </li>
+                        <li>
+                            <hr class="dropdown-divider">
+                        </li>
+                        <li class="px-3 py-2 text-muted small" id="notifEmpty">暂无通知</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container reader-dashboard">
+
+        <!-- Welcome + Actions -->
+        <header class="reader-dashboard-heading">
+            <div>
+                <p class="campus-kicker">读者服务</p>
+                <h1 class="mb-1">我的图书馆</h1>
+                <p class="text-muted mb-0">你好，{{ request.user.first_name|default:request.user.username }}。查看借阅、预约和个人服务。</p>
+            </div>
+            <p class="reader-dashboard-summary" aria-label="借阅概况">
+                借阅中 {{ active_loans.count }} 册
+                <span>逾期 {{ overdue_count }} 册</span>
+                <span>有效预约 {{ reservation_count }} 项</span>
+                <span>待缴费用 {{ total_fines }}</span>
+            </p>
+        </header>
+
+        <nav class="reader-service-nav" aria-label="读者服务">
+            <a href="{% url 'books:book_list' %}">馆藏检索 <span>查找书目与馆藏状态</span></a>
+            <a href="{% url 'circulation:my_books' %}">我的借阅 <span>查看借阅、归还与续借</span></a>
+            <a href="{% url 'seats:seat_map' %}">座位预约 <span>查看座位并办理预约</span></a>
+            <a href="{% url 'recommendations:index' %}">AI 图书推荐 <span>按兴趣查找本馆藏书</span></a>
+            <a href="{% url 'recommendations:assistant' %}">AI 图书问答 <span>咨询书目与馆藏信息</span></a>
+        </nav>
+
+        <div class="row g-4">
+            <!-- Currently Borrowed Books -->
+            <div class="col-lg-7">
+                <div class="card card-custom">
+                    <div class="card-header bg-white border-0 pt-3">
+                        <h5 class="mb-0">当前借阅</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if active_loans %}
+                        <div class="table-responsive">
+                            <table class="table table-custom table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>书名</th>
+                                        <th>应还日期</th>
+                                        <th>状态</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for loan in active_loans %}
+                                    <tr>
+                                        <td>{{ loan.copy.book.title }}</td>
+                                        <td>{{ loan.due_date }}</td>
+                                        <td><span class="badge bg-primary">借阅中</span></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <p class="text-muted mb-0">当前没有借阅中的图书。</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Reservations -->
+            <div class="col-lg-5">
+                <div class="card card-custom">
+                    <div class="card-header bg-white border-0 pt-3">
+                        <h5 class="mb-0">我的预约</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if reservations %}
+                        <ul class="list-group list-group-flush">
+                            {% for res in reservations %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <div>
+                                    <span>{{ res.book.title }}</span><br>
+                                    <small class="text-muted">预约于 {{ res.reservation_date }} · 失效于 {{ res.expiry_date }}</small>
+                                </div>
+                                <form method="POST" action="{% url 'circulation:cancel_reservation' res.id %}" onsubmit="return confirm('确定取消这条预约吗？');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">取消预约</button>
+                                </form>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="text-muted mb-0">当前没有有效预约。</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Dark Mode Script -->
+    <script>
+        const darkModeToggle = document.getElementById('darkModeToggle');
+        const darkModeIcon = document.getElementById('darkModeIcon');
+        const body = document.body;
+
+        if (localStorage.getItem('darkMode') === 'enabled') {
+            body.classList.add('dark-mode');
+            if (darkModeIcon) {
+                darkModeIcon.classList.remove('bi-moon-stars');
+                darkModeIcon.classList.add('bi-sun');
+            }
+        }
+
+        if (darkModeToggle) {
+            darkModeToggle.addEventListener('click', () => {
+                body.classList.toggle('dark-mode');
+
+                if (body.classList.contains('dark-mode')) {
+                    localStorage.setItem('darkMode', 'enabled');
+                    darkModeIcon.classList.remove('bi-moon-stars');
+                    darkModeIcon.classList.add('bi-sun');
+                } else {
+                    localStorage.setItem('darkMode', 'disabled');
+                    darkModeIcon.classList.remove('bi-sun');
+                    darkModeIcon.classList.add('bi-moon-stars');
+                }
+            });
+        }
+    </script>
+
+    <script>
+        function loadNotifications() {
+            fetch("{% url 'get_notifications' %}")
+                .then(res => res.json())
+                .then(data => {
+                    const badge = document.getElementById('notifBadge');
+                    const list = document.getElementById('notifList');
+                    const empty = document.getElementById('notifEmpty');
+
+                    if (!badge || !list) return;
+
+                    if (data.unread_count > 0) {
+                        badge.style.display = 'inline-block';
+                        badge.innerText = data.unread_count;
+                    } else {
+                        badge.style.display = 'none';
+                    }
+
+                    list.querySelectorAll('.notif-item').forEach(el => el.remove());
+
+                    if (data.notifications.length === 0) {
+                        if (empty) empty.style.display = 'block';
+                        return;
+                    }
+
+                    if (empty) empty.style.display = 'none';
+
+                    data.notifications.forEach(n => {
+                        const li = document.createElement('li');
+                        li.className = 'notif-item px-3 py-2';
+                        li.style.cursor = 'pointer';
+                        li.style.background = n.is_read ? 'transparent' : '#eef2ff';
+                        li.innerHTML = `
+                        <div class="fw-semibold small">${n.title}</div>
+                        <div class="text-muted small">${n.message}</div>
+                        <div class="text-muted" style="font-size: 11px;">${n.created_at}</div>
+                    `;
+                        li.addEventListener('click', () => {
+                            fetch(`/notifications/${n.id}/read/`)
+                                .then(() => loadNotifications());
+                            if (n.link) window.location.href = n.link;
+                        });
+                        list.appendChild(li);
+                    });
+                })
+                .catch(err => console.error('Notification error:', err));
+        }
+
+        const markAllBtn = document.getElementById('markAllRead');
+        if (markAllBtn) {
+            markAllBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                fetch("{% url 'mark_all_read' %}")
+                    .then(() => loadNotifications());
+            });
+        }
+
+        loadNotifications();
+        setInterval(loadNotifications, 60000);
+    </script>
+
+</body>
+
+</html>

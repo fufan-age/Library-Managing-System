@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ page_title }} · 图书馆管理</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>body{background:#f4f6f8;color:#17212b}.topbar{background:#193b4a}.content{max-width:920px}.panel{background:#fff;border:1px solid #dce3e8;border-radius:6px}.field-row{margin-bottom:16px}.helptext{color:#64727c;font-size:.875rem}.errorlist{color:#a32929;padding-left:20px;margin:.25rem 0}</style>
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+<body>
+    {% include 'users/staff_return_link.html' %}
+<nav class="navbar navbar-dark topbar"><div class="container content"><a class="navbar-brand" href="{% url 'books:manage_books' %}">图书馆管理 · 图书目录</a><a class="btn btn-sm btn-outline-light" href="{% url 'books:manage_books' %}">返回目录</a></div></nav>
+<main class="container content py-4">
+    <h1 class="h3 mb-1">{{ page_title }}</h1>
+    <p class="text-secondary mb-4">书目资料保存到数据库，馆藏副本按条码单独记录。</p>
+    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}" role="status">{{ message }}</div>{% endfor %}{% endif %}
+    <section class="panel p-4">
+        {% if is_create %}<p class="small text-secondary">还没有作者、分类或出版社？可以先在新标签页创建，保存本表后再选择。</p><div class="d-flex flex-wrap gap-2 mb-3"><a class="btn btn-sm btn-outline-secondary" href="{% url 'books:add_author' %}" target="_blank" rel="noopener">新增作者</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'books:add_category' %}" target="_blank" rel="noopener">新增分类</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'books:add_publisher' %}" target="_blank" rel="noopener">新增出版社</a></div>{% endif %}
+        <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="row g-3">
+                {% for field in form %}
+                <div class="field-row {% if field.name == 'summary' %}col-12{% elif field.name == 'title' %}col-12{% else %}col-md-6{% endif %}">
+                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="helptext mt-1">{{ field.help_text }}</div>{% endif %}
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-primary" type="submit">{{ submit_label }}</button>
+                {% if not is_create and book %}<a class="btn btn-outline-secondary" href="{% url 'books:manage_copies' book.id %}">管理馆藏副本</a>{% endif %}
+                <a class="btn btn-light" href="{% url 'books:manage_books' %}">取消</a>
+            </div>
+        </form>
+    </section>
+</main>
+</body>
+</html>

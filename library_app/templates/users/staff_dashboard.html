@@ -1,0 +1,338 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>馆务工作台 - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand fw-bold" href="{% url 'staff_dashboard' %}">图书馆 · 馆务工作台</a>
+            <div class="d-flex align-items-center">
+                <span class="text-white me-3">
+                你好，<strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                ({{ request.user.role.role_name }})
+            </span>
+                <button id="darkModeToggle" class="btn btn-outline-light btn-sm me-2">
+                <i class="bi bi-moon-stars" id="darkModeIcon"></i>
+            </button>
+                <a href="{% url 'admin:index' %}" class="btn btn-outline-warning btn-sm me-2">系统管理</a>
+                <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm">退出</a>&nbsp;&nbsp;
+                <div class="dropdown me-2">
+                    <button class="btn btn-outline-light btn-sm position-relative" type="button" id="notifBtn" data-bs-toggle="dropdown">
+        <i class="bi bi-bell"></i>
+        <span id="notifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="display:none;">
+            0
+        </span>
+    </button>
+                    <ul class="dropdown-menu dropdown-menu-end" id="notifList" style="width: 320px; max-height: 400px; overflow-y: auto;">
+                        <li class="dropdown-header d-flex justify-content-between">
+                            <span>消息通知</span>
+                            <a href="#" id="markAllRead" class="small">全部标为已读</a>
+                        </li>
+                        <li>
+                            <hr class="dropdown-divider">
+                        </li>
+                        <li class="px-3 py-2 text-muted small" id="notifEmpty">暂无通知</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4 px-4">
+
+        <header class="campus-workbench-heading">
+            <div><p class="campus-kicker">馆务服务</p><h1>馆务概览</h1></div>
+            <p class="text-muted mb-0">常用管理入口与近期借阅记录</p>
+        </header>
+
+        <!-- Statistics Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-primary text-white">
+                    <div class="card-body">
+                        <h6>馆藏书目</h6>
+                        <h3>{{ total_books }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-success text-white">
+                    <div class="card-body">
+                        <h6>可借副本</h6>
+                        <h3>{{ available_books }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-info text-white">
+                    <div class="card-body">
+                        <h6>读者人数</h6>
+                        <h3>{{ total_members }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-secondary text-white">
+                    <div class="card-body">
+                        <h6>工作人员</h6>
+                        <h3>{{ total_staff }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-warning text-dark">
+                    <div class="card-body">
+                        <h6>今日借出</h6>
+                        <h3>{{ books_issued_today }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-success text-white">
+                    <div class="card-body">
+                        <h6>今日归还</h6>
+                        <h3>{{ books_returned_today }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-danger text-white">
+                    <div class="card-body">
+                        <h6>逾期未还</h6>
+                        <h3>{{ overdue_books }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card bg-dark text-white">
+                    <div class="card-body">
+                        <h6>待缴费用</h6>
+                        <h3>{{ pending_fine }}</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section class="row g-3 mb-4" aria-label="借阅统计">
+            <div class="col-lg-6">
+                <div class="card card-custom h-100">
+                    <div class="card-header fw-semibold">近六个月借阅情况</div>
+                    <div class="card-body campus-chart-body"><canvas id="issuedChart" aria-label="近六个月借阅情况"></canvas></div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card card-custom h-100">
+                    <div class="card-header fw-semibold">借阅较多的图书</div>
+                    <div class="card-body campus-chart-body"><canvas id="topBooksChart" aria-label="借阅较多的图书"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Quick Actions + Recent Transactions -->
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card card-custom">
+                    <div class="card-header bg-white fw-bold">常用馆务入口</div>
+                    <div class="card-body d-grid gap-2">
+                        <a href="{% url 'reader_list' %}" class="btn btn-outline-primary">读者管理</a>
+                        <a href="{% url 'books:manage_books' %}" class="btn btn-outline-success">馆藏管理</a>
+                        <a href="{% url 'books:import_books' %}" class="btn btn-outline-primary">批量导入图书 CSV</a>
+                        <a href="{% url 'books:manage_authors' %}" class="btn btn-outline-secondary">作者维护</a>
+                        <a href="{% url 'books:manage_categories' %}" class="btn btn-outline-secondary">分类维护</a>
+                        <a href="{% url 'books:manage_publishers' %}" class="btn btn-outline-secondary">出版社维护</a>
+                        <a href="{% url 'seats:dashboard' %}" class="btn btn-outline-success">座位预约数据大屏</a>
+                        <a href="{% url 'admin:index' %}" class="btn btn-outline-dark">Django Admin</a>
+                        <a href="{% url 'reports' %}" class="btn btn-outline-info">
+                            <i class="bi bi-graph-up"></i> 馆务报表
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-8">
+                <div class="card card-custom">
+                    <div class="card-header bg-white fw-bold d-flex justify-content-between">
+                        <span>近期借阅记录</span>
+                        <span class="badge bg-primary">待处理预约 {{ pending_reservations }}</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>读者</th>
+                                        <th>书名</th>
+                                        <th>借阅日期</th>
+                                        <th>状态</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for loan in recent_loans %}
+                                    <tr>
+                                        <td>{{ loan.user.get_full_name|default:loan.user.username }}</td>
+                                        <td>{{ loan.copy.book.title }}</td>
+                                        <td>{{ loan.loan_date }}</td>
+                                        <td>{{ loan.status }}</td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="4" class="text-center text-muted py-4">暂无近期借阅记录</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        const issuedLabels = JSON.parse('{{ chart_labels|escapejs }}');
+        const issuedData = JSON.parse('{{ chart_data|escapejs }}');
+        const topLabels = JSON.parse('{{ top_book_labels|escapejs }}');
+        const topData = JSON.parse('{{ top_book_data|escapejs }}');
+
+        new Chart(document.getElementById('issuedChart'), {
+            type: 'bar',
+            data: {
+                labels: issuedLabels.length ? issuedLabels : ['暂无借阅记录'],
+                datasets: [{
+                    label: '借阅册数',
+                    data: issuedData.length ? issuedData : [0],
+                    backgroundColor: 'rgba(35, 103, 90, .58)',
+                    borderColor: '#23675a',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+
+        new Chart(document.getElementById('topBooksChart'), {
+            type: 'bar',
+            data: {
+                labels: topLabels.length ? topLabels : ['暂无借阅记录'],
+                datasets: [{
+                    label: '借阅册数',
+                    data: topData.length ? topData : [0],
+                    backgroundColor: 'rgba(92, 120, 105, .58)',
+                    borderColor: '#5c7869',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    </script>
+
+    <script>
+        // Dark Mode
+        const darkModeToggle = document.getElementById('darkModeToggle');
+        const darkModeIcon = document.getElementById('darkModeIcon');
+        const body = document.body;
+
+        if (localStorage.getItem('darkMode') === 'enabled') {
+            body.classList.add('dark-mode');
+            darkModeIcon.classList.replace('bi-moon-stars', 'bi-sun');
+        }
+
+        darkModeToggle.addEventListener('click', () => {
+            body.classList.toggle('dark-mode');
+            if (body.classList.contains('dark-mode')) {
+                localStorage.setItem('darkMode', 'enabled');
+                darkModeIcon.classList.replace('bi-moon-stars', 'bi-sun');
+            } else {
+                localStorage.setItem('darkMode', 'disabled');
+                darkModeIcon.classList.replace('bi-sun', 'bi-moon-stars');
+            }
+        });
+    </script>
+
+
+    <script>
+        function loadNotifications() {
+            fetch("{% url 'get_notifications' %}")
+                .then(res => res.json())
+                .then(data => {
+                    const badge = document.getElementById('notifBadge');
+                    const list = document.getElementById('notifList');
+                    const empty = document.getElementById('notifEmpty');
+
+                    if (!badge || !list) return;
+
+                    if (data.unread_count > 0) {
+                        badge.style.display = 'inline-block';
+                        badge.innerText = data.unread_count;
+                    } else {
+                        badge.style.display = 'none';
+                    }
+
+                    list.querySelectorAll('.notif-item').forEach(el => el.remove());
+
+                    if (data.notifications.length === 0) {
+                        if (empty) empty.style.display = 'block';
+                        return;
+                    }
+
+                    if (empty) empty.style.display = 'none';
+
+                    data.notifications.forEach(n => {
+                        const li = document.createElement('li');
+                        li.className = 'notif-item px-3 py-2';
+                        li.style.cursor = 'pointer';
+                        li.style.background = n.is_read ? 'transparent' : '#eef2ff';
+                        li.innerHTML = `
+                        <div class="fw-semibold small">${n.title}</div>
+                        <div class="text-muted small">${n.message}</div>
+                        <div class="text-muted" style="font-size: 11px;">${n.created_at}</div>
+                    `;
+                        li.addEventListener('click', () => {
+                            fetch(`/notifications/${n.id}/read/`)
+                                .then(() => loadNotifications());
+                            if (n.link) window.location.href = n.link;
+                        });
+                        list.appendChild(li);
+                    });
+                })
+                .catch(err => console.error('Notification error:', err));
+        }
+
+        const markAllBtn = document.getElementById('markAllRead');
+        if (markAllBtn) {
+            markAllBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                fetch("{% url 'mark_all_read' %}")
+                    .then(() => loadNotifications());
+            });
+        }
+
+        loadNotifications();
+        setInterval(loadNotifications, 60000);
+    </script>
+
+</body>
+
+</html>

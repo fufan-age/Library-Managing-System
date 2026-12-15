@@ -1,0 +1,17 @@
+{% extends 'seats/base.html' %}
+{% block title %}座位数据大屏{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>图书馆座位数据</h1><p>截至 {{ now|date:'Y-m-d H:i' }}</p></div><a class="btn btn-outline-secondary" href="{% url 'admin:index' %}">管理座位</a></div>
+<section class="metric-grid" aria-label="总体数据">
+    <div class="metric"><span>今日签到</span><strong>{{ checked_in_today }}</strong></div>
+    <div class="metric"><span>当前使用</span><strong>{{ occupied_seats }} / {{ total_seats }}</strong></div>
+    <div class="metric"><span>座位使用率</span><strong>{{ occupancy_percent }}%</strong></div>
+    <div class="metric"><span>今日违约率</span><strong>{{ violation_rate }}%</strong></div>
+    <div class="metric"><span>平均使用时长</span><strong>{{ average_hours }} 小时</strong></div>
+</section>
+<section class="dashboard-grid">
+    <div class="dashboard-panel"><h2>各楼层使用率</h2><div class="floor-usage-list">{% for row in floor_usage %}<div class="usage-row"><span>{{ row.floor }}</span><div class="progress" role="progressbar" aria-label="{{ row.floor }}使用率" aria-valuenow="{{ row.percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:{{ row.percent }}%"></div></div><strong>{{ row.percent }}%</strong><small>{{ row.used }}/{{ row.total }}</small></div>{% empty %}<p class="text-secondary">尚无座位数据</p>{% endfor %}</div></div>
+    <div class="dashboard-panel"><h2>今日高峰签到时段</h2><div class="hour-list">{% for hour,count in peak_hours %}<div><time>{{ hour|stringformat:'02d' }}:00</time><span>{{ count }} 人次</span></div>{% empty %}<p class="text-secondary">今日尚无签到记录</p>{% endfor %}</div></div>
+    <div class="dashboard-panel"><h2>违约记录</h2><div class="table-responsive"><table class="table"><thead><tr><th>读者</th><th>信用分</th><th>违约次数</th></tr></thead><tbody>{% for row in top_violators %}<tr><td>{{ row.user__username }}</td><td>{{ row.score }}</td><td>{{ row.violations }}</td></tr>{% empty %}<tr><td colspan="3" class="text-secondary">暂无违约记录</td></tr>{% endfor %}</tbody></table></div></div>
+</section>
+{% endblock %}

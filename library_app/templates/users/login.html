@@ -1,0 +1,93 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 在线图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <style>
+        body { background: linear-gradient(135deg, #667eea, #764ba2); min-height: 100vh; display: flex; align-items: center; }
+        .login-card { border: 0; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+        .privacy-backdrop { position: fixed; inset: 0; z-index: 1050; display: grid; place-items: center; padding: 18px; background: rgba(13,24,35,.56); }
+        .privacy-backdrop.is-hidden { display: none; }
+        .privacy-dialog { width: min(620px, 100%); padding: 28px; border-radius: 22px; background: #fff; box-shadow: 0 20px 65px rgba(0,0,0,.25); }
+        .privacy-dialog h2 { text-align: center; font-size: 24px; font-weight: 700; }
+        .privacy-dialog p { color: #526071; line-height: 1.7; }
+        .privacy-choice { display: flex; align-items: flex-start; gap: 10px; padding: 13px 0; color: #374354; }
+        .privacy-choice input { width: 19px; height: 19px; flex: 0 0 auto; margin-top: 2px; }
+        .privacy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .privacy-actions .btn { min-height: 48px; border-radius: 28px; }
+    </style>
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+<body>
+<main class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-5 col-lg-4">
+            <section class="card login-card p-4">
+                <div class="card-body">
+                    <h1 class="h3 text-center mb-4">在线图书馆登录</h1>
+                    {% if login_reason %}<div class="alert alert-info" role="status">{{ login_reason }}</div>{% endif %}
+                    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>{% endfor %}{% endif %}
+                    <form method="post" id="login-form">
+                        {% csrf_token %}
+                        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                        <div class="mb-3"><label class="form-label" for="id_username">用户名</label>{{ form.username }}</div>
+                        <div class="mb-3"><label class="form-label" for="password">密码</label><div class="input-group"><input type="password" name="password" id="password" class="form-control" placeholder="密码" required><button type="button" class="btn btn-outline-secondary" id="togglePassword" aria-label="显示或隐藏密码"><i class="bi bi-eye" id="eyeIcon"></i></button></div></div>
+                        <button type="submit" class="btn btn-primary w-100" id="login-submit" {% if not privacy_accepted %}disabled{% endif %}>登录</button>
+                        <input type="hidden" name="privacy_consent" id="privacy-consent-value" value="{% if privacy_accepted %}on{% endif %}">
+                        <input type="hidden" name="ai_data_sharing_consent" id="ai-consent-value" value="{% if ai_sharing_accepted %}on{% endif %}">
+                    </form>
+                    <div class="text-center mt-3"><a href="{% url 'register' %}">还没有账号？立即注册</a></div>
+                    <div class="text-center mt-2"><a href="{% url 'password_reset' %}">忘记密码？</a></div>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+
+<section class="privacy-backdrop {% if privacy_accepted %}is-hidden{% endif %}" id="privacy-dialog" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+    <div class="privacy-dialog">
+        <h2 id="privacy-title">隐私权政策提示</h2>
+        <p class="mt-3">请先阅读<a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">《隐私政策》</a>。本系统会处理账号资料、借阅和预约记录，以提供图书馆服务。</p>
+        <p>使用 AI 图书问答和图书推荐需要同意将问题、偏好、本人相关借阅分类和匹配馆藏资料发送到本机 Ollama，这些数据不会发送到云端。AI 找座默认使用本机 Ollama，也可由管理员另行指定服务。未同意 AI 数据使用仍可登录并使用其他服务。</p>
+        <label class="privacy-choice"><input type="checkbox" id="privacy-required" {% if privacy_accepted %}checked{% endif %}><span>我已阅读并同意《隐私政策》，同意系统按说明处理我的个人信息。</span></label>
+        <label class="privacy-choice"><input type="checkbox" id="privacy-ai" {% if ai_sharing_accepted %}checked{% endif %}><span>我同意使用 AI 图书功能时，将问题、偏好和必要的本人借阅分类发送到本机 Ollama。我同意 AI 找座将座位偏好及空座资料发送到本机 Ollama 或管理员指定的服务。</span></label>
+        <div class="privacy-actions">
+            <a class="btn btn-outline-secondary" href="{% url 'books:book_list' %}">不同意，仅浏览</a>
+            <button type="button" class="btn btn-primary" id="accept-privacy" {% if not privacy_accepted %}disabled{% endif %}>同意并继续</button>
+        </div>
+    </div>
+</section>
+
+<script>
+const privacyRequired = document.getElementById('privacy-required');
+const privacyAi = document.getElementById('privacy-ai');
+const acceptPrivacy = document.getElementById('accept-privacy');
+const privacyValue = document.getElementById('privacy-consent-value');
+const aiValue = document.getElementById('ai-consent-value');
+const loginSubmit = document.getElementById('login-submit');
+const privacyDialog = document.getElementById('privacy-dialog');
+
+privacyRequired.addEventListener('change', () => { acceptPrivacy.disabled = !privacyRequired.checked; });
+acceptPrivacy.addEventListener('click', () => {
+    if (!privacyRequired.checked) return;
+    privacyValue.value = 'on';
+    aiValue.value = privacyAi.checked ? 'on' : '';
+    loginSubmit.disabled = false;
+    privacyDialog.classList.add('is-hidden');
+});
+
+document.getElementById('togglePassword').addEventListener('click', () => {
+    const password = document.getElementById('password');
+    const icon = document.getElementById('eyeIcon');
+    password.type = password.type === 'password' ? 'text' : 'password';
+    icon.classList.toggle('bi-eye');
+    icon.classList.toggle('bi-eye-slash');
+});
+</script>
+</body>
+</html>

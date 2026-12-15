@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/campus.css' %}">
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+    <button type="button" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.assign('{% url 'staff_dashboard' %}'); }">← 返回</button>
+    <a href="{% url 'staff_dashboard' %}">返回管理主页</a>
+    <span style="margin-left: 1rem">{{ site_header|default:_('Django administration') }}</span>
+</div>
+{% endblock %}

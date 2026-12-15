@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>新增图书 - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+
+<body class="bg-light">
+    {% include 'users/staff_return_link.html' %}
+    <div class="container mt-4">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card shadow">
+                    <div class="card-body p-4">
+                        <h1 class="mb-4">新增图书</h1>
+                        <form method="POST" enctype="multipart/form-data">
+                            {% csrf_token %}
+
+                            <div class="mb-3">
+                                    <label class="form-label">书名 *</label>
+                                <input type="text" name="title" class="form-control" required>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">ISBN</label>
+                                    <input type="text" name="isbn" class="form-control">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">语言</label>
+                                    <input type="text" name="language" class="form-control" value="English">
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">作者</label>
+                                    <select name="author" class="form-select">
+                                    <option value="">选择作者</option>
+                                    {% for author in authors %}
+                                        <option value="{{ author.id }}">{{ author.author_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">分类</label>
+                                    <select name="category" class="form-select">
+                                    <option value="">选择分类</option>
+                                    {% for cat in categories %}
+                                        <option value="{{ cat.id }}">{{ cat.category_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">出版社</label>
+                                    <select name="publisher" class="form-select">
+                                    <option value="">选择出版社</option>
+                                    {% for pub in publishers %}
+                                        <option value="{{ pub.id }}">{{ pub.publisher_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">出版年份</label>
+                                    <input type="number" name="publication_year" class="form-control">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">馆藏册数 *</label>
+                                    <input type="number" name="total_copies" class="form-control" value="1" min="1" required>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">内容简介</label>
+                                <textarea name="summary" class="form-control" rows="3"></textarea>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Book Cover</label>
+                                <input type="file" name="cover_image" class="form-control" accept="image/*">
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100">Add Book</button>
+                            <a href="{% url 'books:manage_books' %}" class="btn btn-secondary w-100 mt-2">Cancel</a>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

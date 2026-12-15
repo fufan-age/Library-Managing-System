@@ -1,0 +1,19 @@
+/* Shared base styles for pages that also load campus.css. */
+:root {
+    --primary: #23675a;
+    --primary-dark: #184f45;
+    --success: #39734d;
+    --danger: #a3433e;
+    --warning: #94712e;
+    --dark: #263a36;
+    --light: #f7f7f3;
+}
+
+body {
+    color: #263a36;
+    background: #f7f7f3;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+}
+
+.card-custom, .stat-card { border: 1px solid #dce2dc; box-shadow: none; }
+.btn-custom { font-weight: 600; }

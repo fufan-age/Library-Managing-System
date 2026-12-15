@@ -1,0 +1,25 @@
+{% extends 'seats/base.html' %}
+{% block title %}暂离与信用分{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>暂离 / 违约</h1><p>管理当前座位使用并查看信用记录</p></div></div>
+<section class="activity-layout">
+    <div class="activity-main">
+        {% if reservation %}
+        <div class="current-seat-panel">
+            <div><span>当前座位</span><strong>{{ reservation.seat }}</strong><span class="status-pill">{{ reservation.get_status_display }}</span></div>
+            {% if reservation.status == 'pending' %}
+            <div class="action-row"><a class="btn btn-primary" href="{% url 'seats:check_in' %}">去签到</a><form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn btn-outline-danger" type="submit">取消预约</button></form></div>
+            {% elif reservation.status == 'active' %}
+            <div class="action-row"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="leave"><button class="btn btn-outline-primary" type="submit">登记暂离</button></form><form method="post">{% csrf_token %}<input type="hidden" name="action" value="finish"><button class="btn btn-primary" type="submit">结束使用</button></form></div>
+            {% elif reservation.status == 'away' %}
+            <p>暂离开始于 {{ reservation.leave_started_at|date:'H:i' }}，须在 30 分钟内返回。</p><div class="action-row"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="return"><button class="btn btn-primary" type="submit">返回座位</button></form><form method="post">{% csrf_token %}<input type="hidden" name="action" value="finish"><button class="btn btn-outline-secondary" type="submit">结束使用</button></form></div>
+            {% endif %}
+        </div>
+        {% else %}<div class="empty-state">当前没有进行中的座位预约。</div>{% endif %}
+        <div class="history-panel"><h2>信用记录</h2><div class="table-responsive"><table class="table align-middle"><thead><tr><th>时间</th><th>记录</th><th>变化</th><th>座位</th></tr></thead><tbody>
+        {% for event in events %}<tr><td>{{ event.created_at|date:'m-d H:i' }}</td><td>{{ event.reason }}</td><td class="{% if event.change < 0 %}text-danger{% else %}text-success{% endif %}">{{ event.change|stringformat:'+d' }}</td><td>{{ event.reservation.seat|default:'-' }}</td>{% empty %}<tr><td colspan="4" class="text-secondary">暂无信用记录</td></tr>{% endfor %}
+        </tbody></table></div></div>
+    </div>
+    <aside class="credit-panel"><span>我的信用分</span><strong>{% if account %}{{ account.score }}{% else %}100{% endif %}</strong><p>违约或超时扣 5 分，按时结束使用加 1 分。</p><p>信用分低于 80 分时，暂停预约 7 天。</p>{% if account.suspended_until %}<small>暂停至 {{ account.suspended_until|date:'Y-m-d H:i' }}</small>{% endif %}</aside>
+</section>
+{% endblock %}

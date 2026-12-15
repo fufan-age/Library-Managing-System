@@ -1,0 +1,103 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的借阅 - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">图书馆 · 读者服务</a>
+            <div class="d-flex">
+                <a href="{% url 'books:book_list' %}" class="btn btn-outline-light btn-sm me-2">馆藏检索</a>
+                <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm me-2">读者服务</a>
+                <a href="{% url 'profile' %}" class="btn btn-outline-light btn-sm me-2">个人资料</a>
+                <a href="{% url 'logout' %}" class="btn btn-light btn-sm">退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+
+        <h1 class="mb-4">我的借阅</h1>
+
+        {% if messages %} {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} alert-dismissible" role="status">
+            {{ message }}
+            <button type="button" class="btn-close" data-dismiss-alert aria-label="关闭提示"></button>
+        </div>
+        {% endfor %} {% endif %} {% if loans %}
+        <div class="card card-custom">
+            <div class="table-responsive">
+                <table class="table table-custom table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>书名</th>
+                            <th>借出日期</th>
+                            <th>应还日期</th>
+                            <th>状态</th>
+                            <th>费用</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for loan in loans %}
+                        <tr>
+                            <td>{{ loan.copy.book.title }}</td>
+                            <td>{{ loan.loan_date }}</td>
+                            <td>{{ loan.due_date }}</td>
+                            <td>
+                                {% if loan.status == 'Active' %}
+                                <span class="badge bg-primary">借阅中</span> {% elif loan.status == 'Returned' %}
+                                <span class="badge bg-success">已归还</span> {% elif loan.status == 'Overdue' %}
+                                <span class="badge bg-danger">逾期</span> {% else %}
+                                <span class="badge bg-secondary">{{ loan.status }}</span> {% endif %}
+                            </td>
+                            <td>
+                                {% if loan.fine_amount > 0 %}
+                                <span class="text-danger fw-semibold">₹{{ loan.fine_amount }}</span> {% else %} — {% endif %}
+                            </td>
+                            <td>
+                                {% if loan.status == 'Active' or loan.status == 'Overdue' %}
+                                <form method="POST" action="{% url 'circulation:return_book' loan.id %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-custom">归还</button>
+                                </form>
+                                <form method="POST" action="{% url 'circulation:renew_book' loan.id %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-primary btn-custom">续借</button>
+                                </form> {% else %} — {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            当前没有借阅记录。
+            <a href="{% url 'books:book_list' %}" class="alert-link">检索馆藏</a>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <script>
+        document.querySelectorAll('[data-dismiss-alert]').forEach((button) => {
+            button.addEventListener('click', () => button.closest('.alert')?.remove());
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,400 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ book.title }} - 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/community.css' %}">
+    <link rel="stylesheet" href="/static/css/campus.css">
+</head>
+
+<body>
+    {% csrf_token %}
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="{% url 'home' %}">图书馆服务</a>
+            <div class="d-flex">
+                <a href="{% url 'books:book_list' %}" class="btn btn-outline-light btn-sm me-2">馆藏检索</a>
+                {% if user.is_authenticated and user.is_reader %}
+                <a href="{% url 'circulation:my_books' %}" class="btn btn-outline-light btn-sm me-2">我的借阅</a>
+                <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm me-2">个人服务</a>
+                <a href="{% url 'logout' %}" class="btn btn-light btn-sm">退出</a>
+                {% elif user.is_authenticated %}
+                <a href="{% url 'staff_dashboard' %}" class="btn btn-outline-light btn-sm me-2">馆务工作台</a>
+                <a href="{% url 'logout' %}" class="btn btn-light btn-sm">退出</a>
+                {% else %}
+                <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light btn-sm">登录</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    {% if messages %}
+    <div class="container mt-3">
+        {% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags }}{% endif %} alert-dismissible fade show py-2" role="status">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="container mt-4">
+        <div class="row g-4">
+
+            <!-- Book Information -->
+            <div class="col-lg-8">
+                <div class="card card-custom">
+                    <div class="card-body p-4">
+                        <div class="d-flex gap-3">
+                            {% if book.cover_image %}
+                            <img src="{{ book.cover_image.url }}" alt="{{ book.title }} cover" style="width: 110px; height: 150px; object-fit: cover; border-radius: 8px;">
+                            {% endif %}
+                            <div>
+                                <h2 class="mb-1">{{ book.title }}</h2>
+                                <p class="text-muted mb-2">
+                                    作者：<strong>{{ book.author.author_name|default:"暂无作者信息" }}</strong>
+                                </p>
+                                <p class="mb-0">
+                                    {% for i in "12345" %}{% if book.average_rating >= forloop.counter %}<i class="bi bi-star-fill rating-star-filled" aria-hidden="true"></i>{% else %}<i class="bi bi-star rating-star-empty" aria-hidden="true"></i>{% endif %}{% endfor %}
+                                    <strong>{{ book.average_rating }}</strong>/5
+                                    <span class="text-muted">（{{ book.reviews.count }} 条书评）</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <hr>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <p><strong>分类：</strong>{{ book.category.category_name|default:"未分类" }}</p>
+                                <p><strong>语言：</strong>{{ book.language|default:"未注明" }}</p>
+                                <p><strong>出版年份：</strong>{{ book.publication_year|default:"未注明" }}</p>
+                            </div>
+                            <div class="col-md-6">
+                                <p><strong>ISBN：</strong>{{ book.isbn|default:"未注明" }}</p>
+                                <p><strong>出版社：</strong>{{ book.publisher.publisher_name|default:"未注明" }}</p>
+                                <p>
+                                    <strong>当前可借：</strong>{% if book.available_copies > 0 %}
+                                    <span class="text-success fw-bold">{{ book.available_copies }} 册</span> {% else %}
+                                    <span class="text-danger fw-bold">暂不可借</span> {% endif %}
+                                </p>
+                            </div>
+                        </div>
+
+                        {% if book.summary %}
+                        <hr>
+                        <h5>内容简介</h5>
+                        <p class="text-muted">{{ book.summary }}</p>
+                        {% endif %}
+
+                        {% if digital_resources %}
+                        <hr>
+                        <h5><i class="bi bi-file-earmark-arrow-down"></i> 数字资源</h5>
+                        {% for resource in digital_resources %}
+                        {% if user.is_authenticated %}
+                        <a href="{% url 'books:download_digital' resource.id %}" class="btn btn-outline-primary btn-sm btn-custom mb-2 me-2">
+                            <i class="bi bi-download"></i> 下载 {{ resource.file_type|upper }}
+                            {% if resource.access_level == 'Member' %}<span class="badge bg-secondary ms-1">读者可用</span>{% endif %}
+                        </a>
+                        {% else %}
+                        <span class="btn btn-outline-secondary btn-sm mb-2 me-2 disabled" aria-disabled="true" title="登录后可下载">
+                            <i class="bi bi-lock"></i> {{ resource.file_type|upper }}（登录后下载）
+                        </span>
+                        {% url 'books:download_digital' resource.id as resource_download_url %}
+                        <a class="small me-2" href="{% url 'login' %}?next={{ resource_download_url|urlencode }}">登录后下载此资源</a>
+                        {% endif %}
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Reviews -->
+                <div class="card card-custom mt-4">
+                    <div class="card-body p-4">
+                        <h5 class="mb-3"><i class="bi bi-star"></i> 读者评分</h5>
+
+                        {% if user.is_authenticated and user.is_reader %}
+                        <form method="POST" action="{% url 'books:add_review' book.id %}" class="mb-4 p-3" style="background: rgba(0,0,0,0.03); border-radius: 10px;">
+                            {% csrf_token %}
+                            <label class="form-label fw-semibold mb-1" id="rating-label">{% if my_review %}修改评分{% else %}给这本书评分{% endif %}</label>
+                            <div class="row g-2">
+                                <div class="col-12">
+                                    <input type="hidden" name="rating" id="review-rating" value="{% if my_review %}{{ my_review.rating }}{% else %}5{% endif %}">
+                            <div class="rating-picker" role="radiogroup" aria-labelledby="rating-label" data-initial-rating="{% if my_review %}{{ my_review.rating }}{% else %}5{% endif %}">
+                                        {% for i in "12345" %}
+                                        <button class="rating-choice" type="button" role="radio" aria-checked="{% if my_review.rating == forloop.counter or not my_review and forloop.counter == 5 %}true{% else %}false{% endif %}" data-rating="{{ i }}" aria-label="{{ i }} 星">
+                                            <i class="bi {% if my_review.rating >= forloop.counter or not my_review and forloop.counter == 5 %}bi-star-fill rating-star-filled{% else %}bi-star rating-star-empty{% endif %}"></i>
+                                        </button>
+                                        {% endfor %}
+                                        <span class="rating-choice-value" id="rating-choice-value">{% if my_review %}{{ my_review.rating }}{% else %}5{% endif %} 星</span>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md">
+                                    <input type="text" name="comment" class="form-control form-control-sm" placeholder="写下你的阅读感受（选填）" value="{{ my_review.comment|default:'' }}">
+                                </div>
+                                <div class="col-auto">
+                                    <button type="submit" class="btn btn-sm btn-primary btn-custom">{% if my_review %}Update{% else %}Post{% endif %}</button>
+                                </div>
+                            </div>
+                        </form>
+                        {% elif not user.is_authenticated %}
+                        <div class="alert alert-secondary py-2 mb-2" role="status">游客可以阅读书评；发表书评需要登录读者账号。</div>
+                        <a class="btn btn-outline-primary btn-sm mb-3" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">登录后写书评</a>
+                        {% else %}
+                        <p class="small text-secondary mb-3">书评功能仅对读者账号开放。</p>
+                        {% endif %}
+
+                        {% if reviews %}
+                        {% for review in reviews %}
+                        <div class="review-row border-bottom pb-2 mb-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <strong>{{ review.user.get_full_name|default:review.user.username }}</strong>
+                                <span class="rating-display" aria-label="{{ review.rating }} 星，共 5 星">{% for i in "12345" %}{% if review.rating >= forloop.counter %}<i class="bi bi-star-fill rating-star-filled"></i>{% else %}<i class="bi bi-star rating-star-empty"></i>{% endif %}{% endfor %}</span>
+                                {% if user.is_authenticated and user.is_reader %}
+                                <form method="post" action="{% url 'books:delete_review' review.id %}" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" type="submit">删除评价</button></form>
+                                {% endif %}
+                            </div>
+                            {% if review.comment %}<p class="text-muted mb-0 small">{{ review.comment }}</p>{% endif %}
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <p class="text-muted mb-0">还没有评分。</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <section class="card card-custom mt-4">
+                    <div class="card-body p-4 d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                        <div><h5 class="mb-1"><i class="bi bi-chat-square-text"></i> 读者帖子</h5><p class="text-secondary small mb-0">文字分享、图片、回复与点赞</p></div>
+                        <a class="btn btn-outline-primary" href="{% url 'community:book_posts' book.id %}">进入帖子页 <i class="bi bi-arrow-right"></i></a>
+                    </div>
+                </section>
+
+                {% if related_books %}
+                <div class="card card-custom mt-4">
+                    <div class="card-body p-4">
+                        <h5 class="mb-3"><i class="bi bi-collection"></i> More in {{ book.category.category_name }}</h5>
+                        <div class="row g-3">
+                            {% for rb in related_books %}
+                            <div class="col-6 col-md-3">
+                                <a href="{% url 'books:book_detail' rb.id %}" class="text-decoration-none text-reset">
+                                    <div class="card card-custom h-100">
+                                        <div class="card-body p-2">
+                                            <p class="mb-1 small fw-semibold">{{ rb.title|truncatechars:40 }}</p>
+                                            <p class="mb-0 small text-muted">{{ rb.author.author_name|default:"Unknown" }}</p>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Actions Card -->
+            <div class="col-lg-4">
+                <div class="card card-custom">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="bi bi-lightning-charge"></i> Actions</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if my_reservation %}
+                        <div class="alert alert-info py-2" role="status">
+                            已预约，预约日期 {{ my_reservation.reservation_date }}。
+                        </div>
+                        <form method="post" action="{% url 'circulation:cancel_reservation' my_reservation.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger w-100">取消预约</button>
+                        </form>
+                        {% elif available_copies %}
+                        <div class="alert alert-success py-2">
+                            <i class="bi bi-check-circle"></i> 当前可借 {{ available_copies|length }} 册。
+                        </div>
+                        {% if not user.is_authenticated %}
+                        <button type="button" class="btn btn-secondary w-100 mb-2" disabled aria-disabled="true">借阅此书 · 需登录</button>
+                        <p class="small text-secondary">登录读者账号后即可办理借阅。</p>
+                        <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary btn-custom w-100">登录后借阅</a>
+                        {% elif not user.is_reader %}
+                        <button type="button" class="btn btn-secondary w-100 mb-2" disabled aria-disabled="true">借阅此书 · 读者专用</button>
+                        <p class="small text-secondary">请使用读者账号办理借阅。</p>
+                        {% else %}
+                        {% for copy in available_copies %}
+                        <button type="button" class="btn btn-success btn-custom w-100 mb-2 borrow-btn" data-copy-id="{{ copy.id }}" data-book-title="{{ book.title }}">
+                        <i class="bi bi-journal-arrow-up"></i> 借阅此册
+                        </button>
+                        {% endfor %}
+                        {% endif %}
+                        {% else %}
+                        <div class="alert alert-danger py-2">
+                            <i class="bi bi-x-circle"></i> 当前没有可借副本，可以提交预约。
+                        </div>
+                        {% if not user.is_authenticated %}
+                        <button type="button" class="btn btn-secondary w-100" disabled aria-disabled="true">预约此书 · 需登录</button>
+                        <p class="small text-secondary mt-2">登录读者账号后可以排队预约。</p>
+                        <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary btn-custom w-100">登录后预约</a>
+                        {% elif not user.is_reader %}
+                        <button type="button" class="btn btn-secondary w-100" disabled aria-disabled="true">预约此书 · 读者专用</button>
+                        {% else %}
+                        <form method="POST" action="{% url 'circulation:reserve_book' book.id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-warning btn-custom w-100">
+                                <i class="bi bi-bookmark"></i> 预约此书
+                            </button>
+                        </form>
+                        <p class="small text-secondary mt-2 mb-0">预约仅在所有副本均不可借时开放。</p>
+                        {% endif %}
+                        {% endif %}
+
+                        <a href="{% url 'books:book_list' %}" class="btn btn-outline-secondary btn-custom w-100 mt-3">
+                        ← Back to Books
+                    </a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Borrow Confirmation Modal -->
+    <div class="modal fade" id="borrowModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius: 16px;">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title">Confirm Borrow</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to borrow <strong id="modalBookTitle"></strong>?</p>
+                    <p class="text-muted small mb-0">Due date will be set to 14 days from today.</p>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-outline-secondary btn-custom" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="confirmBorrowBtn" class="btn btn-success btn-custom">
+                    Yes, Borrow
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'css/js/main.js' %}"></script>
+
+    <script>
+        const borrowModalEl = document.getElementById('borrowModal');
+        const borrowModal = new bootstrap.Modal(borrowModalEl);
+        const modalBookTitle = document.getElementById('modalBookTitle');
+        const confirmBorrowBtn = document.getElementById('confirmBorrowBtn');
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        let selectedCopyId = null;
+
+        // When user clicks Borrow button
+        document.querySelectorAll('.borrow-btn').forEach(button => {
+            button.addEventListener('click', function() {
+                selectedCopyId = this.getAttribute('data-copy-id');
+                const bookTitle = this.getAttribute('data-book-title');
+
+                modalBookTitle.textContent = bookTitle;
+                borrowModal.show();
+            });
+        });
+
+        // When user confirms borrow
+        confirmBorrowBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+
+            if (!selectedCopyId) return;
+
+            confirmBorrowBtn.innerHTML = 'Borrowing...';
+            confirmBorrowBtn.disabled = true;
+
+            fetch(`/circulation/borrow/${selectedCopyId}/`, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    borrowModal.hide();
+                    confirmBorrowBtn.innerHTML = 'Yes, Borrow';
+                    confirmBorrowBtn.disabled = false;
+
+                    if (data.success) {
+                        showToast(data.message + ` Due date: ${data.due_date}`, 'success');
+
+                        // Optional: reload after 1.5 seconds so availability updates
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        showToast(data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    borrowModal.hide();
+                    confirmBorrowBtn.innerHTML = 'Yes, Borrow';
+                    confirmBorrowBtn.disabled = false;
+                    showToast('Something went wrong. Please try again.', 'error');
+                    console.error(error);
+                });
+        });
+    </script>
+    <script>
+        document.querySelectorAll(".rating-picker").forEach((picker) => {
+            const input = picker.closest("form")?.querySelector("input[name='rating']");
+            const valueLabel = picker.querySelector(".rating-choice-value");
+            const buttons = Array.from(picker.querySelectorAll(".rating-choice"));
+            const initialRating = Number(picker.dataset.initialRating);
+            buttons.forEach((button) => {
+                const selected = Number(button.dataset.rating) <= initialRating;
+                const icon = button.querySelector("i");
+                icon.classList.toggle("bi-star-fill", selected);
+                icon.classList.toggle("bi-star", !selected);
+                icon.classList.toggle("rating-star-filled", selected);
+                icon.classList.toggle("rating-star-empty", !selected);
+            });
+            const setRating = (rating) => {
+                input.value = String(rating);
+                valueLabel.textContent = `${rating} 星`;
+                buttons.forEach((button) => {
+                    const selected = Number(button.dataset.rating) <= rating;
+                    button.setAttribute("aria-checked", String(Number(button.dataset.rating) === rating));
+                    const icon = button.querySelector("i");
+                    icon.classList.toggle("bi-star-fill", selected);
+                    icon.classList.toggle("bi-star", !selected);
+                    icon.classList.toggle("rating-star-filled", selected);
+                    icon.classList.toggle("rating-star-empty", !selected);
+                });
+            };
+            buttons.forEach((button, index) => {
+                button.addEventListener("click", () => setRating(Number(button.dataset.rating)));
+                button.addEventListener("keydown", (event) => {
+                    let nextIndex = index;
+                    if (event.key === "ArrowRight" || event.key === "ArrowUp") nextIndex = (index + 1) % buttons.length;
+                    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextIndex = (index + buttons.length - 1) % buttons.length;
+                    else return;
+                    event.preventDefault();
+                    buttons[nextIndex].focus();
+                    setRating(Number(buttons[nextIndex].dataset.rating));
+                });
+            });
+        });
+    </script>
+
+</body>
+
+</html>
