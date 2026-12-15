@@ -1,7 +1,8 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
-from .models import Author, Book, Category, Publisher
+from .models import CATEGORY_NAME_MAX_LENGTH, Author, Book, Category, Publisher
 
 
 class BookForm(forms.ModelForm):
@@ -48,6 +49,14 @@ class BookForm(forms.ModelForm):
             css_class = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
             field.widget.attrs["class"] = f"{field.widget.attrs.get('class', '')} {css_class}".strip()
         self.fields["title"].required = True
+        category = self.fields["category"]
+        if self.instance.pk and self.instance.category_id:
+            category.queryset = Category.all_objects.filter(
+                Q(deleted_at__isnull=True) | Q(pk=self.instance.category_id)
+            ).order_by("category_name")
+            category.label_from_instance = lambda item: (
+                f"{item.category_name}（回收站）" if item.deleted_at else item.category_name
+            )
         widgets = {
             "summary": forms.Textarea(attrs={"rows": 4}),
             "publication_year": forms.NumberInput(attrs={"min": 1, "max": 2200}),
@@ -66,11 +75,11 @@ class BookForm(forms.ModelForm):
 
 
 class CatalogImportForm(forms.Form):
-    file = forms.FileField(label="选择 CSV 文件")
+    file = forms.FileField(label="选择 CSV 文件", error_messages={"required": "请先选择要导入的 CSV 文件。"})
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["file"].widget.attrs["class"] = "form-control"
+        self.fields["file"].widget.attrs.update({"class": "form-control", "accept": ".csv,text/csv"})
 
     def clean_file(self):
         uploaded = self.cleaned_data["file"]
@@ -104,15 +113,52 @@ class AuthorForm(forms.ModelForm):
 
 
 class CategoryForm(forms.ModelForm):
+    example_description = (
+        "科幻作品以科学理论或技术设想为起点，探索未来社会、太空探索、人工智能等主题。"
+        "本分类收录以科学推想推动情节的小说和相关作品。"
+    )
+
     class Meta:
         model = Category
-        fields = ("category_name", "description")
+        fields = ("category_name", "description_limit", "description")
         labels = {"category_name": "分类名称", "description": "分类说明"}
+        error_messages = {
+            "category_name": {"max_length": f"分类名称最多 {CATEGORY_NAME_MAX_LENGTH} 个字符。"},
+        }
+        widgets = {"description": forms.Textarea(attrs={"rows": 5})}
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, data=None, *args, **kwargs):
+        # Older clients submitted the two original fields only.
+        if data is not None and "description_limit" not in data:
+            data = data.copy()
+            instance = kwargs.get("instance")
+            data["description_limit"] = instance.description_limit if instance else Category.DescriptionLimit.STANDARD
+        super().__init__(data, *args, **kwargs)
         for field in self.fields.values():
-            field.widget.attrs["class"] = "form-control"
+            field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
+
+
+class BulkCategoryForm(forms.Form):
+    names = forms.CharField(
+        label="分类名称",
+        strip=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 6}),
+    )
+
+    def clean_names(self):
+        names = []
+        for row, line in enumerate(self.cleaned_data["names"].splitlines(), start=1):
+            name = line.strip()
+            if len(name) > CATEGORY_NAME_MAX_LENGTH:
+                raise ValidationError(f"第 {row} 行的分类名称最多 {CATEGORY_NAME_MAX_LENGTH} 个字符。")
+            if name:
+                names.append(name)
+        names = list(dict.fromkeys(names))
+        if not names:
+            raise ValidationError("请填写至少一个分类名称。")
+        if len(names) > 100:
+            raise ValidationError("每批最多 100 个分类。")
+        return names
 
 
 class PublisherForm(forms.ModelForm):

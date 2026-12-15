@@ -205,30 +205,6 @@ main, .seat-main, .community-page-main { padding-bottom: 44px; }
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-body.dark-mode {
-    --campus-ink: #e4ebe6;
-    --campus-muted: #b3c0b8;
-    --campus-paper: #202923;
-    --campus-line: #45534a;
-    --campus-white: #29342d;
-    color: var(--campus-ink);
-    background: var(--campus-paper);
-}
-body.dark-mode .navbar, body.dark-mode .navbar-custom, body.dark-mode .topbar,
-body.dark-mode .card, body.dark-mode .card-custom, body.dark-mode .panel,
-body.dark-mode .list-group-item, body.dark-mode .floor-section, body.dark-mode .community-post {
-    color: var(--campus-ink) !important;
-    background: var(--campus-white) !important;
-    border-color: var(--campus-line) !important;
-}
-body.dark-mode .navbar-brand, body.dark-mode h1, body.dark-mode h2, body.dark-mode h3,
-body.dark-mode h4, body.dark-mode h5, body.dark-mode h6, body.dark-mode .card-body,
-body.dark-mode .table, body.dark-mode .stat-card h3 { color: var(--campus-ink) !important; }
-body.dark-mode .card-header, body.dark-mode .table thead th, body.dark-mode .table-light th { color: var(--campus-ink); background: #334037 !important; }
-body.dark-mode .form-control, body.dark-mode .form-select { color: var(--campus-ink); background: #202923; border-color: var(--campus-line); }
-body.dark-mode .btn-outline-light { color: var(--campus-ink) !important; }
-body.dark-mode .custom-toast { color: var(--campus-ink); background: var(--campus-white); }
-
 .campus-home-main { padding-top: 28px; padding-bottom: 52px; }
 .campus-page-intro { padding: 24px 0 28px; border-bottom: 1px solid var(--campus-line); }
 .campus-page-intro h1 { margin: 0 0 8px; }
@@ -269,3 +245,94 @@ body.dark-mode .custom-toast { color: var(--campus-ink); background: var(--campu
     .reader-service-nav a { min-height: 74px; border-bottom: 1px solid var(--campus-line); }
     .reader-service-nav a:nth-child(odd) { border-left: 1px solid var(--campus-line); }
 }
+
+.reader-loan-status { color: #245449; background: #e4f0e9; white-space: nowrap; }
+.dashboard-reservations { color: #fff; background: var(--campus-green); }
+.dashboard-page #notifList {
+    width: min(320px, calc(100vw - 32px));
+    max-height: 400px;
+    overflow-y: auto;
+}
+.dashboard-page .notif-unread { background: #edf4f0; }
+
+[data-color-theme="dark"] .dashboard-page .navbar-brand {
+    color: var(--campus-ink) !important;
+}
+[data-color-theme="dark"] .dashboard-page :is(.navbar, .card.stat-card, .list-group-item) {
+    color: var(--campus-ink) !important;
+    background: var(--campus-white) !important;
+    border-color: var(--campus-line) !important;
+}
+[data-color-theme="dark"] .dashboard-page .card {
+    border-radius: 8px !important;
+}
+[data-color-theme="dark"] .dashboard-page :is(.card-header, .table thead th) {
+    color: var(--campus-ink);
+    background: var(--theme-control) !important;
+}
+[data-color-theme="dark"] .dashboard-page .table {
+    --bs-table-bg: var(--campus-white);
+    --bs-table-color: var(--campus-ink);
+    --bs-table-hover-bg: var(--theme-hover);
+    --bs-table-hover-color: var(--campus-ink);
+}
+[data-color-theme="dark"] .dashboard-page .table > :not(caption) > * > * {
+    border-bottom-color: var(--campus-line);
+}
+[data-color-theme="dark"] .dashboard-page :is(.table thead th, .reader-dashboard .table tbody td:nth-child(2)) {
+    color: var(--campus-muted);
+}
+
+[data-color-theme="dark"] .dashboard-page :is(.navbar .btn, .dashboard-actions .btn) {
+    color: var(--campus-ink) !important;
+    background: var(--theme-control) !important;
+    border-color: var(--theme-outline) !important;
+}
+[data-color-theme="dark"] .dashboard-page :is(.navbar .btn, .dashboard-actions .btn):is(:hover, .show) {
+    background: var(--theme-hover) !important;
+}
+[data-color-theme="dark"] .dashboard-page :is(a, button):focus-visible {
+    outline-color: var(--campus-green);
+}
+[data-color-theme="dark"] .dashboard-page .btn-outline-danger {
+    --bs-btn-color: #ffc0c0;
+    --bs-btn-border-color: #9a6868;
+    --bs-btn-hover-bg: #733e3e;
+    --bs-btn-hover-border-color: #9a6868;
+}
+
+[data-color-theme="dark"] .reader-dashboard-heading { border: 0; }
+[data-color-theme="dark"] .reader-service-nav {
+    gap: 10px;
+    border: 0;
+    margin-bottom: 24px;
+}
+[data-color-theme="dark"] .reader-service-nav a {
+    min-height: 82px;
+    padding: 14px;
+    color: var(--campus-ink);
+    background: var(--campus-white);
+    border: 1px solid var(--campus-line);
+    border-radius: 8px;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+[data-color-theme="dark"] .reader-service-nav a:is(:hover, :focus-visible) {
+    color: var(--campus-green-dark);
+    background: var(--theme-hover);
+    border-color: var(--theme-outline);
+}
+[data-color-theme="dark"] .dashboard-page :is(.reader-loan-status, .dashboard-reservations) {
+    color: var(--campus-ink);
+    background: var(--theme-hover);
+}
+[data-color-theme="dark"] .dashboard-page #notifList {
+    color: var(--campus-ink);
+    background: var(--theme-popup);
+    --bs-dropdown-divider-bg: var(--campus-line);
+    box-shadow: 0 10px 28px #0006;
+}
+[data-color-theme="dark"] .dashboard-page .notif-unread {
+    background: var(--theme-accent-fill);
+    box-shadow: inset 2px 0 var(--campus-green);
+}
+[data-color-theme="dark"] .dashboard-page .notif-item:hover { background: var(--theme-hover); }

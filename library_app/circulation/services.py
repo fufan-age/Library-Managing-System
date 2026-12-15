@@ -3,7 +3,7 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 from decimal import Decimal
 from .models import Loan, Fine, Reservation
-from books.models import BookCopy
+from books.models import Book, BookCopy
 from users.notifications import create_notification
 
 
@@ -17,6 +17,11 @@ class CirculationService:
     @staticmethod
     @transaction.atomic
     def borrow_book(user, copy):
+        try:
+            Book.objects.select_for_update().get(pk=copy.book_id)
+            copy = BookCopy.objects.select_for_update().get(pk=copy.pk)
+        except (Book.DoesNotExist, BookCopy.DoesNotExist) as exc:
+            raise ValidationError("该书目或副本已下架。") from exc
         if copy.status != 'Available':
             raise ValidationError("This book copy is not available.")
 
@@ -155,6 +160,10 @@ class CirculationService:
     @staticmethod
     @transaction.atomic
     def reserve_book(user, book):
+        try:
+            book = Book.objects.select_for_update().get(pk=book.pk)
+        except Book.DoesNotExist as exc:
+            raise ValidationError("该书目已移入回收站。") from exc
         existing = Reservation.objects.filter(user=user, book=book, status='Pending').exists()
         if existing:
             raise ValidationError("You already have a pending reservation for this book.")

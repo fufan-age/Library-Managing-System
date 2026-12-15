@@ -54,7 +54,7 @@ def _is_contextual_question(question):
 
 def _reader_categories(user):
     return list(
-        Loan.objects.filter(user=user)
+        Loan.objects.filter(user=user, copy__book__category__deleted_at__isnull=True)
         .select_related("copy__book__category")
         .order_by("-loan_date")
         .values_list("copy__book__category__category_name", flat=True)[:10]
@@ -91,7 +91,7 @@ def _candidate_books(question, history):
                 | Q(isbn__icontains=term)
                 | Q(shelf_location__icontains=term)
                 | Q(author__author_name__icontains=term)
-                | Q(category__category_name__icontains=term)
+                | Q(category__category_name__icontains=term, category__deleted_at__isnull=True)
                 | Q(summary__icontains=term)
                 | Q(keywords__icontains=term)
             )
@@ -111,11 +111,12 @@ def _copy_counts(book):
 
 def _book_facts(book):
     counts = _copy_counts(book)
+    category = book.active_category
     return {
         "id": book.pk,
         "title": book.title,
         "author": book.author.author_name if book.author else "未录入",
-        "category": book.category.category_name if book.category else "未分类",
+        "category": category.category_name if category else "未分类",
         "summary": book.summary.strip() or "系统没有录入这本书的简介。",
         "isbn": book.isbn or "未录入",
         "shelf_location": book.shelf_location.strip() or "系统没有录入书架位置。",

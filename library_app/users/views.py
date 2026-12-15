@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import Sum, Q
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
@@ -159,9 +160,13 @@ def privacy_policy(request):
 
 # ==================== READER DASHBOARD ====================
 @login_required
-@role_required('Reader')
 def reader_dashboard(request):
     user = request.user
+    if user.is_admin() or user.is_librarian():
+        return redirect('staff_dashboard')
+    if not user.is_reader():
+        raise PermissionDenied
+
     active_loans = Loan.objects.filter(user=user, status='Active').select_related('copy__book')
     overdue_loans = active_loans.filter(due_date__lt=timezone.now().date())
     reservations = Reservation.objects.filter(user=user, status='Pending').select_related('book')
@@ -220,7 +225,7 @@ def staff_dashboard(request):
 
     # Statistics
     total_books = Book.objects.count()
-    available_books = BookCopy.objects.filter(status='Available').count()
+    available_books = BookCopy.objects.filter(status='Available', book__deleted_at__isnull=True).count()
     total_members = CustomUser.objects.filter(role__role_name='Reader').count()
     total_staff = CustomUser.objects.filter(role__role_name__in=['Admin', 'Librarian']).count()
     books_issued_today = Loan.objects.filter(loan_date=today).count()
@@ -435,12 +440,9 @@ def fine_history(request):
 @login_required
 @role_required('Admin', 'Librarian')
 def reports(request):
-    import json
-    from django.db.models import Count, Sum
-    from django.db.models.functions import TruncMonth
-    from datetime import timedelta
+    from django.db.models import Case, CharField, F, Value, When
 
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     # 1. Most Borrowed Books (Top 10)
     most_borrowed = (
@@ -448,8 +450,6 @@ def reports(request):
         .annotate(total=Count('id'))
         .order_by('-total')[:10]
     )
-    most_borrowed_labels = [i['copy__book__title'] or 'Unknown' for i in most_borrowed]
-    most_borrowed_data = [i['total'] for i in most_borrowed]
 
     # 2. Fine Report
     total_fines = Fine.objects.aggregate(total=Sum('amount'))['total'] or 0
@@ -465,38 +465,54 @@ def reports(request):
     )
 
     # 4. Monthly Rentals (Last 6 months)
-    six_months_ago = today - timedelta(days=180)
+    month_index = today.year * 12 + today.month - 1
+    first_year, first_month = divmod(month_index - 5, 12)
     monthly = (
-        Loan.objects.filter(loan_date__gte=six_months_ago)
+        Loan.objects.filter(loan_date__range=(today.replace(year=first_year, month=first_month + 1, day=1), today))
         .annotate(month=TruncMonth('loan_date'))
         .values('month')
         .annotate(count=Count('id'))
         .order_by('month')
     )
-    monthly_labels = [i['month'].strftime('%b %Y') for i in monthly if i['month']]
-    monthly_data = [i['count'] for i in monthly]
+    monthly_counts = {item['month'].strftime('%Y-%m'): item['count'] for item in monthly}
+    month_keys = [f'{year:04d}-{month + 1:02d}' for year, month
+                  in (divmod(index, 12) for index in range(month_index - 5, month_index + 1))]
+    monthly_peak = max(monthly_counts.values(), default=1)
+    month_rows = [
+        {'label': key, 'count': monthly_counts.get(key, 0), 'peak': monthly_peak}
+        for key in month_keys
+    ]
 
     # 5. Category Statistics
     category_stats = (
-        Loan.objects.values('copy__book__category__category_name')
+        Loan.objects.annotate(category_label=Case(
+            When(
+                Q(copy__book__category__isnull=True) | Q(copy__book__category__deleted_at__isnull=False),
+                then=Value('未分类'),
+            ),
+            default=F('copy__book__category__category_name'),
+            output_field=CharField(),
+        )).values('category_label')
         .annotate(total=Count('id'))
         .order_by('-total')
     )
-    category_labels = [i['copy__book__category__category_name'] or 'Uncategorized' for i in category_stats]
-    category_data = [i['total'] for i in category_stats]
+    category_rows = [
+        {'label': item['category_label'] or '未分类', 'count': item['total']}
+        for item in category_stats
+    ]
+    category_total = sum(item['count'] for item in category_rows)
+    for item in category_rows:
+        item['share'] = round(100 * item['count'] / category_total, 1)
 
     context = {
         'most_borrowed': most_borrowed,
-        'most_borrowed_labels': json.dumps(most_borrowed_labels),
-        'most_borrowed_data': json.dumps(most_borrowed_data),
+        'borrowed_peak': max((item['total'] for item in most_borrowed), default=1),
         'total_fines': total_fines,
         'paid_fines': paid_fines,
         'pending_fines': pending_fines,
         'active_readers': active_readers,
-        'monthly_labels': json.dumps(monthly_labels),
-        'monthly_data': json.dumps(monthly_data),
-        'category_labels': json.dumps(category_labels),
-        'category_data': json.dumps(category_data),
+        'month_rows': month_rows,
+        'category_rows': category_rows,
     }
     return render(request, 'users/reports.html', context)
 

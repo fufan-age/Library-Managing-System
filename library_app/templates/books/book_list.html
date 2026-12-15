@@ -10,6 +10,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="/static/css/campus.css">
+    {% include 'includes/site_theme.html' %}
 </head>
 
 <body>
@@ -87,7 +88,7 @@
                         <h5 class="card-title">{{ book.title }}</h5>
                         <p class="text-muted small mb-1">{{ book.author.author_name|default:"Unknown Author" }}</p>
                         <p class="mb-2">
-                            <span class="badge bg-secondary">{{ book.category.category_name|default:"General" }}</span>
+                            <span class="badge bg-secondary">{{ book.active_category.category_name|default:"未分类" }}</span>
                         </p>
                         <p class="mb-3">
                             {% if book.available_copies > 0 %}

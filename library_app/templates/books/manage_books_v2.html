@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -7,17 +8,66 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>body{background:#f4f6f8;color:#17212b}.topbar{background:#193b4a}.table td,.table th{vertical-align:middle}.actions{white-space:nowrap}</style>
     <link rel="stylesheet" href="/static/css/campus.css">
+    <script defer src="{% static 'js/catalog-bulk.js' %}?v=2"></script>
+    {% include 'includes/site_theme.html' %}
 </head>
 <body>
     {% include 'users/staff_return_link.html' %}
 <nav class="navbar navbar-dark topbar"><div class="container-fluid px-4"><a class="navbar-brand" href="{% url 'staff_dashboard' %}">图书馆管理 · 管理工作台</a><div class="d-flex gap-2"><a class="btn btn-sm btn-outline-light" href="{% url 'books:manage_authors' %}">作者</a><a class="btn btn-sm btn-outline-light" href="{% url 'books:manage_categories' %}">分类</a><a class="btn btn-sm btn-outline-light" href="{% url 'books:manage_publishers' %}">出版社</a></div></div></nav>
 <main class="container-fluid px-4 py-4">
     {% if messages %}{% for message in messages %}<div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags }}{% endif %}" role="status">{{ message }}</div>{% endfor %}{% endif %}
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3"><div><h1 class="h3 mb-1">图书目录</h1><p class="text-secondary mb-0">书目、实体副本和借阅库存分开管理。</p></div><div class="d-flex gap-2"><a class="btn btn-outline-primary" href="{% url 'books:import_books' %}">批量导入 CSV</a><a class="btn btn-primary" href="{% url 'books:add_book' %}">新增图书</a></div></div>
+    {% if undo_batch %}
+    <form method="post" action="{% url 'books:undo_book_deletion' undo_batch %}" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary">撤销本次删除</button>
+        <a href="{% url 'books:book_trash' %}" class="btn btn-link">查看回收站</a>
+    </form>
+    {% endif %}
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+        <div><h1 class="h3 mb-1">图书目录</h1><p class="text-secondary mb-0">书目、实体副本和借阅库存分开管理。</p></div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" href="{% url 'books:book_trash' %}">回收站</a>
+            <a class="btn btn-outline-primary" href="{% url 'books:import_books' %}">批量导入 CSV</a>
+            <a class="btn btn-primary" href="{% url 'books:add_book' %}">新增图书</a>
+        </div>
+    </div>
     <form method="get" class="row g-2 mb-3"><div class="col-md-5"><input class="form-control" name="q" value="{{ query }}" placeholder="搜索书名、ISBN 或作者"></div><div class="col-md-3"><select class="form-select" name="category"><option value="">全部分类</option>{% for category in categories %}<option value="{{ category.id }}" {% if selected_category == category.id|stringformat:'s' %}selected{% endif %}>{{ category.category_name }}</option>{% endfor %}</select></div><div class="col-auto"><button class="btn btn-outline-secondary">筛选</button></div></form>
-    <div class="table-responsive bg-white border rounded"><table class="table table-hover mb-0"><thead class="table-light"><tr><th>书名与编号</th><th>作者</th><th>分类</th><th>馆藏</th><th>在馆</th><th>借出</th><th>副本预约状态</th><th>操作</th></tr></thead><tbody>
-    {% for book in books %}<tr><td><strong>{{ book.title }}</strong><div class="small text-secondary">{{ book.isbn|default:'无编号' }}</div></td><td>{{ book.author.author_name|default:'-' }}</td><td>{{ book.category.category_name|default:'-' }}</td><td>{{ book.copy_total }}</td><td><span class="badge text-bg-success">{{ book.available_count }}</span></td><td><span class="badge text-bg-secondary">{{ book.issued_count }}</span></td><td><span class="badge text-bg-info">{{ book.reserved_count }}</span></td><td class="actions"><a class="btn btn-sm btn-outline-primary" href="{% url 'books:edit_book' book.id %}">编辑</a> <a class="btn btn-sm btn-outline-secondary" href="{% url 'books:manage_copies' book.id %}">副本</a> <a class="btn btn-sm btn-outline-dark" href="{% url 'books:book_detail' book.id %}">查看</a><form class="d-inline" method="post" action="{% url 'books:delete_book' book.id %}" onsubmit="return confirm('仅无借阅和预约历史的书目可以删除。确认删除？')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">删除</button></form></td></tr>
-    {% empty %}<tr><td class="text-center text-secondary py-5" colspan="8">当前还没有图书。可以新增单本图书，或使用 CSV 模板批量导入。</td></tr>{% endfor %}
+    {% if books %}
+    <form id="bulk-catalog" method="post" action="{% url 'books:bulk_books' %}" class="bg-white border rounded p-3 mb-3" data-bulk-selection data-selection-unit="种">
+        {% csrf_token %}
+        <div class="d-flex flex-wrap gap-2 align-items-end">
+            <div class="me-2">
+                <strong>批量操作</strong>
+                <div class="small text-secondary" data-selection-count aria-live="polite">已选 0 种</div>
+            </div>
+            <div>
+                <label for="bulk-quantity" class="form-label small mb-1">每种调整册数</label>
+                <input name="quantity" id="bulk-quantity" class="form-control form-control-sm" type="number" min="1" max="500" value="1" required>
+            </div>
+            <button type="submit" name="action" value="add" class="btn btn-sm btn-primary">批量增加副本</button>
+            <button type="submit" name="action" value="retire" class="btn btn-sm btn-outline-secondary" data-confirm="确认下架选中图书的可借副本？">批量下架副本</button>
+            <button type="submit" name="action" value="delete" formnovalidate class="btn btn-sm btn-danger">批量删除</button>
+        </div>
+        <p class="small text-secondary mb-0 mt-2">删除书目后可在回收站恢复。有相关记录的书目会跳过删除。</p>
+    </form>
+    {% endif %}
+    <div class="table-responsive bg-white border rounded"><table class="table table-hover mb-0"><thead class="table-light"><tr><th scope="col"><input class="form-check-input" type="checkbox" form="bulk-catalog" data-select-all aria-label="全选当前结果"></th><th>书名与编号</th><th>作者</th><th>分类</th><th>馆藏</th><th>在馆</th><th>借出</th><th>副本预约状态</th><th>操作</th></tr></thead><tbody>
+    {% for book in books %}
+    <tr>
+        <td><input class="form-check-input" type="checkbox" name="selected_ids" value="{{ book.pk }}" form="bulk-catalog" aria-label="选择{{ book.title }}"></td>
+        <td><strong>{{ book.title }}</strong><div class="small text-secondary">{{ book.isbn|default:'无编号' }}</div></td>
+        <td>{{ book.author.author_name|default:'-' }}</td><td>{{ book.active_category.category_name|default:'未分类' }}</td>
+        <td>{{ book.copy_total }}</td><td><span class="badge text-bg-success">{{ book.available_count }}</span></td>
+        <td><span class="badge text-bg-secondary">{{ book.issued_count }}</span></td><td><span class="badge text-bg-info">{{ book.reserved_count }}</span></td>
+        <td class="actions"><a class="btn btn-sm btn-outline-primary" href="{% url 'books:edit_book' book.id %}">编辑</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'books:manage_copies' book.id %}">副本</a>
+            <a class="btn btn-sm btn-outline-dark" href="{% url 'books:book_detail' book.id %}">查看</a>
+            <form class="d-inline" method="post" action="{% url 'books:delete_book' book.id %}">
+                {% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">删除</button>
+            </form>
+        </td>
+    </tr>
+    {% empty %}<tr><td class="text-center text-secondary py-5" colspan="9">没有找到图书。</td></tr>{% endfor %}
     </tbody></table></div>
 </main>
 </body>

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/community.css' %}">
     <link rel="stylesheet" href="/static/css/campus.css">
+    {% include 'includes/site_theme.html' %}
 </head>
 
 <body>
@@ -75,7 +76,7 @@
 
                         <div class="row mb-3">
                             <div class="col-md-6">
-                                <p><strong>分类：</strong>{{ book.category.category_name|default:"未分类" }}</p>
+                                <p><strong>分类：</strong>{{ book.active_category.category_name|default:"未分类" }}</p>
                                 <p><strong>语言：</strong>{{ book.language|default:"未注明" }}</p>
                                 <p><strong>出版年份：</strong>{{ book.publication_year|default:"未注明" }}</p>
                             </div>
@@ -182,7 +183,7 @@
                 {% if related_books %}
                 <div class="card card-custom mt-4">
                     <div class="card-body p-4">
-                        <h5 class="mb-3"><i class="bi bi-collection"></i> More in {{ book.category.category_name }}</h5>
+                        <h5 class="mb-3"><i class="bi bi-collection"></i> More in {{ book.active_category.category_name }}</h5>
                         <div class="row g-3">
                             {% for rb in related_books %}
                             <div class="col-6 col-md-3">

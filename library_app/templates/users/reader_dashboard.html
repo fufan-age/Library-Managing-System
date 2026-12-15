@@ -11,20 +11,17 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'css/js/main.js' %}"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <link rel="stylesheet" href="/static/css/campus.css?v=20261215">
+    <link rel="stylesheet" href="{% static 'css/campus.css' %}?v=20261215-2">
+    {% include 'includes/site_theme.html' %}
 </head>
 
-<body>
+<body class="dashboard-page">
 
     <!-- Navbar -->
     <nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
         <div class="container">
             <a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">图书馆 · 读者服务</a>
             <div class="d-flex align-items-center">
-                <!-- Dark Mode Button -->
-                <button id="darkModeToggle" class="btn btn-outline-light btn-sm me-2">
-                <i class="bi bi-moon-stars" id="darkModeIcon"></i>
-            </button>
 
                 <span class="text-white me-3 d-none d-md-inline">
                 你好，<strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
@@ -38,7 +35,7 @@
             0
         </span>
     </button>
-                    <ul class="dropdown-menu dropdown-menu-end" id="notifList" style="width: 320px; max-height: 400px; overflow-y: auto;">
+                    <ul class="dropdown-menu dropdown-menu-end" id="notifList">
                         <li class="dropdown-header d-flex justify-content-between">
                             <span>消息通知</span>
                             <a href="#" id="markAllRead" class="small">全部标为已读</a>
@@ -58,7 +55,6 @@
         <!-- Welcome + Actions -->
         <header class="reader-dashboard-heading">
             <div>
-                <p class="campus-kicker">读者服务</p>
                 <h1 class="mb-1">我的图书馆</h1>
                 <p class="text-muted mb-0">你好，{{ request.user.first_name|default:request.user.username }}。查看借阅、预约和个人服务。</p>
             </div>
@@ -100,8 +96,8 @@
                                     {% for loan in active_loans %}
                                     <tr>
                                         <td>{{ loan.copy.book.title }}</td>
-                                        <td>{{ loan.due_date }}</td>
-                                        <td><span class="badge bg-primary">借阅中</span></td>
+                                        <td class="text-nowrap">{{ loan.due_date }}</td>
+                                        <td><span class="badge reader-loan-status">借阅中</span></td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
@@ -146,37 +142,6 @@
 
     </main>
 
-    <!-- Dark Mode Script -->
-    <script>
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeIcon = document.getElementById('darkModeIcon');
-        const body = document.body;
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            body.classList.add('dark-mode');
-            if (darkModeIcon) {
-                darkModeIcon.classList.remove('bi-moon-stars');
-                darkModeIcon.classList.add('bi-sun');
-            }
-        }
-
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('click', () => {
-                body.classList.toggle('dark-mode');
-
-                if (body.classList.contains('dark-mode')) {
-                    localStorage.setItem('darkMode', 'enabled');
-                    darkModeIcon.classList.remove('bi-moon-stars');
-                    darkModeIcon.classList.add('bi-sun');
-                } else {
-                    localStorage.setItem('darkMode', 'disabled');
-                    darkModeIcon.classList.remove('bi-sun');
-                    darkModeIcon.classList.add('bi-moon-stars');
-                }
-            });
-        }
-    </script>
-
     <script>
         function loadNotifications() {
             fetch("{% url 'get_notifications' %}")
@@ -208,12 +173,17 @@
                         const li = document.createElement('li');
                         li.className = 'notif-item px-3 py-2';
                         li.style.cursor = 'pointer';
-                        li.style.background = n.is_read ? 'transparent' : '#eef2ff';
-                        li.innerHTML = `
-                        <div class="fw-semibold small">${n.title}</div>
-                        <div class="text-muted small">${n.message}</div>
-                        <div class="text-muted" style="font-size: 11px;">${n.created_at}</div>
-                    `;
+                        li.classList.toggle('notif-unread', !n.is_read);
+                        for (const [value, className] of [
+                            [n.title, 'fw-semibold small'],
+                            [n.message, 'text-muted small'],
+                            [n.created_at, 'text-muted small'],
+                        ]) {
+                            const line = document.createElement('div');
+                            line.className = className;
+                            line.textContent = value;
+                            li.appendChild(line);
+                        }
                         li.addEventListener('click', () => {
                             fetch(`/notifications/${n.id}/read/`)
                                 .then(() => loadNotifications());

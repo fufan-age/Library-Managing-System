@@ -13,8 +13,11 @@ class PublisherAdmin(admin.ModelAdmin):
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ('category_name',)
+    list_display = ('category_name', 'description_limit')
     search_fields = ('category_name',)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 @admin.register(Book)
 class BookAdmin(admin.ModelAdmin):
@@ -23,11 +26,18 @@ class BookAdmin(admin.ModelAdmin):
     search_fields = ('title', 'isbn', 'author__author_name')
     readonly_fields = ('available_copies', 'average_rating')
 
+    def has_delete_permission(self, request, obj=None):
+        # Catalog deletions run through the staff recycle bin.
+        return False
+
 @admin.register(BookCopy)
 class BookCopyAdmin(admin.ModelAdmin):
     list_display = ('barcode', 'book', 'status')
     list_filter = ('status',)
     search_fields = ('barcode', 'book__title')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(book__deleted_at__isnull=True)
 
 @admin.register(DigitalResource)
 class DigitalResourceAdmin(admin.ModelAdmin):

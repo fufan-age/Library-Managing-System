@@ -1,6 +1,8 @@
 from django.core.management.base import BaseCommand
 
-from books.import_service import _add_missing_copies, _get_named
+from django.db import transaction
+
+from books.catalog_stock import add_missing_copies
 from books.models import Author, Book, Category, Publisher
 
 
@@ -35,14 +37,17 @@ DEMO_BOOKS = (
 class Command(BaseCommand):
     help = "幂等地载入带有演示标记的虚构图书样例，不会覆盖或删除现有记录。"
 
+    @transaction.atomic
     def handle(self, *args, **options):
-        publisher = _get_named(Publisher, "publisher_name", "演示样例出版社")
+        publisher, _ = Publisher.objects.get_or_create(publisher_name="演示样例出版社")
         created_count = 0
         copies_added = 0
         for item in DEMO_BOOKS:
-            author = _get_named(Author, "author_name", item["author"])
-            category = _get_named(Category, "category_name", item["category"])
-            book, created = Book.objects.get_or_create(
+            author, _ = Author.objects.get_or_create(author_name=item["author"])
+            category, _ = Category.all_objects.get_or_create(category_name=item["category"])
+            if category.deleted_at:
+                continue
+            book, created = Book.all_objects.select_for_update().get_or_create(
                 isbn=item["isbn"],
                 defaults={
                     "title": item["title"],
@@ -55,8 +60,10 @@ class Command(BaseCommand):
                     "available_copies": 0,
                 },
             )
+            if book.deleted_at:
+                continue
             created_count += int(created)
-            copies_added += _add_missing_copies(book, item["copies"])
+            copies_added += add_missing_copies(book, item["copies"])
 
         self.stdout.write(self.style.SUCCESS(
             f"演示样例完成：新增书目 {created_count} 本，新增副本 {copies_added} 册。"

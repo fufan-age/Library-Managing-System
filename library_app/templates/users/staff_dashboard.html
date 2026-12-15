@@ -10,10 +10,11 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <link rel="stylesheet" href="/static/css/campus.css">
+    <link rel="stylesheet" href="{% static 'css/campus.css' %}?v=3">
+    {% include 'includes/site_theme.html' %}
 </head>
 
-<body>
+<body class="dashboard-page">
 
     <!-- Navbar -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
@@ -24,9 +25,6 @@
                 你好，<strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
                 ({{ request.user.role.role_name }})
             </span>
-                <button id="darkModeToggle" class="btn btn-outline-light btn-sm me-2">
-                <i class="bi bi-moon-stars" id="darkModeIcon"></i>
-            </button>
                 <a href="{% url 'admin:index' %}" class="btn btn-outline-warning btn-sm me-2">系统管理</a>
                 <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm">退出</a>&nbsp;&nbsp;
                 <div class="dropdown me-2">
@@ -36,7 +34,7 @@
             0
         </span>
     </button>
-                    <ul class="dropdown-menu dropdown-menu-end" id="notifList" style="width: 320px; max-height: 400px; overflow-y: auto;">
+                    <ul class="dropdown-menu dropdown-menu-end" id="notifList">
                         <li class="dropdown-header d-flex justify-content-between">
                             <span>消息通知</span>
                             <a href="#" id="markAllRead" class="small">全部标为已读</a>
@@ -51,10 +49,10 @@
         </div>
     </nav>
 
-    <div class="container-fluid mt-4 px-4">
+    <main class="container-fluid mt-4 px-4">
 
         <header class="campus-workbench-heading">
-            <div><p class="campus-kicker">馆务服务</p><h1>馆务概览</h1></div>
+            <div><h1>馆务概览</h1></div>
             <p class="text-muted mb-0">常用管理入口与近期借阅记录</p>
         </header>
 
@@ -146,7 +144,7 @@
             <div class="col-md-4">
                 <div class="card card-custom">
                     <div class="card-header bg-white fw-bold">常用馆务入口</div>
-                    <div class="card-body d-grid gap-2">
+                    <div class="card-body d-grid gap-2 dashboard-actions">
                         <a href="{% url 'reader_list' %}" class="btn btn-outline-primary">读者管理</a>
                         <a href="{% url 'books:manage_books' %}" class="btn btn-outline-success">馆藏管理</a>
                         <a href="{% url 'books:import_books' %}" class="btn btn-outline-primary">批量导入图书 CSV</a>
@@ -166,7 +164,7 @@
                 <div class="card card-custom">
                     <div class="card-header bg-white fw-bold d-flex justify-content-between">
                         <span>近期借阅记录</span>
-                        <span class="badge bg-primary">待处理预约 {{ pending_reservations }}</span>
+                        <span class="badge dashboard-reservations">待处理预约 {{ pending_reservations }}</span>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -199,7 +197,7 @@
                 </div>
             </div>
         </div>
-    </div>
+    </main>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
@@ -208,7 +206,7 @@
         const topLabels = JSON.parse('{{ top_book_labels|escapejs }}');
         const topData = JSON.parse('{{ top_book_data|escapejs }}');
 
-        new Chart(document.getElementById('issuedChart'), {
+        const issuedChart = new Chart(document.getElementById('issuedChart'), {
             type: 'bar',
             data: {
                 labels: issuedLabels.length ? issuedLabels : ['暂无借阅记录'],
@@ -227,7 +225,7 @@
             }
         });
 
-        new Chart(document.getElementById('topBooksChart'), {
+        const topBooksChart = new Chart(document.getElementById('topBooksChart'), {
             type: 'bar',
             data: {
                 labels: topLabels.length ? topLabels : ['暂无借阅记录'],
@@ -246,31 +244,36 @@
                 scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
             }
         });
-    </script>
 
-    <script>
-        // Dark Mode
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeIcon = document.getElementById('darkModeIcon');
-        const body = document.body;
+        const charts = [issuedChart, topBooksChart];
+        const lightBars = charts.map(chart => ({
+            backgroundColor: chart.data.datasets[0].backgroundColor,
+            borderColor: chart.data.datasets[0].borderColor,
+        }));
 
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            body.classList.add('dark-mode');
-            darkModeIcon.classList.replace('bi-moon-stars', 'bi-sun');
+        function updateChartColors() {
+            const dark = document.documentElement.dataset.colorTheme === 'dark';
+            const styles = getComputedStyle(document.body);
+            const label = styles.getPropertyValue('--campus-muted').trim();
+            const grid = styles.getPropertyValue('--campus-line').trim();
+            charts.forEach((chart, index) => {
+                Object.assign(chart.data.datasets[0], dark ? {
+                    backgroundColor: '#858585',
+                    borderColor: '#a6a6a6',
+                } : lightBars[index]);
+                for (const axis of ['x', 'y']) {
+                    const scale = chart.options.scales[axis];
+                    scale.ticks.color = label;
+                    scale.grid.color = grid;
+                    scale.border.color = grid;
+                }
+                chart.update('none');
+            });
         }
 
-        darkModeToggle.addEventListener('click', () => {
-            body.classList.toggle('dark-mode');
-            if (body.classList.contains('dark-mode')) {
-                localStorage.setItem('darkMode', 'enabled');
-                darkModeIcon.classList.replace('bi-moon-stars', 'bi-sun');
-            } else {
-                localStorage.setItem('darkMode', 'disabled');
-                darkModeIcon.classList.replace('bi-sun', 'bi-moon-stars');
-            }
-        });
+        updateChartColors();
+        document.addEventListener('dashboard-theme-change', updateChartColors);
     </script>
-
 
     <script>
         function loadNotifications() {
@@ -303,12 +306,17 @@
                         const li = document.createElement('li');
                         li.className = 'notif-item px-3 py-2';
                         li.style.cursor = 'pointer';
-                        li.style.background = n.is_read ? 'transparent' : '#eef2ff';
-                        li.innerHTML = `
-                        <div class="fw-semibold small">${n.title}</div>
-                        <div class="text-muted small">${n.message}</div>
-                        <div class="text-muted" style="font-size: 11px;">${n.created_at}</div>
-                    `;
+                        li.classList.toggle('notif-unread', !n.is_read);
+                        for (const [value, className] of [
+                            [n.title, 'fw-semibold small'],
+                            [n.message, 'text-muted small'],
+                            [n.created_at, 'text-muted small'],
+                        ]) {
+                            const line = document.createElement('div');
+                            line.className = className;
+                            line.textContent = value;
+                            li.appendChild(line);
+                        }
                         li.addEventListener('click', () => {
                             fetch(`/notifications/${n.id}/read/`)
                                 .then(() => loadNotifications());

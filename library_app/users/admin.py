@@ -30,6 +30,6 @@ class CustomUserAdmin(UserAdmin):
         }),
     )
 
-admin.site.site_header = "Online Library Administration"
-admin.site.site_title = "Library Admin"
-admin.site.index_title = "Dashboard"
+admin.site.site_header = "图书馆服务"
+admin.site.site_title = "图书馆管理"
+admin.site.index_title = "系统管理"

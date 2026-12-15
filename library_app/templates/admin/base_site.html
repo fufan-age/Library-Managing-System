@@ -1,15 +1,25 @@
 {% extends "admin/base.html" %}
-{% load i18n static %}
-
-{% block extrastyle %}
+{% load static %}
+{% block title %}{{ title }} | 图书馆管理{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block responsive %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/campus.css' %}">
+<link rel="stylesheet" href="{% static 'css/campus-admin.css' %}">
+{% include 'includes/site_theme.html' %}
 {% endblock %}
-
 {% block branding %}
-<div id="site-name">
-    <button type="button" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.assign('{% url 'staff_dashboard' %}'); }">← 返回</button>
-    <a href="{% url 'staff_dashboard' %}">返回管理主页</a>
-    <span style="margin-left: 1rem">{{ site_header|default:_('Django administration') }}</span>
+<div id="site-name"><a href="{% url 'admin:index' %}">图书馆服务 · 系统管理</a></div>
+{% endblock %}
+{% block usertools %}
+{% if has_permission %}
+<div id="user-tools">
+<strong>{% firstof user.get_short_name user.get_username %}</strong>
+<button type="button" class="campus-back" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.assign('{% url 'staff_dashboard' %}'); }">← 返回</button>
+<a href="{% url 'staff_dashboard' %}" class="workbench">返回管理主页</a>
+{% if site_url %}<a href="{{ site_url }}">查看站点</a>{% endif %}
+{% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">修改密码</a>{% endif %}
+<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">退出</button></form>
 </div>
+{% endif %}
 {% endblock %}

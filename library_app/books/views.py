@@ -1,18 +1,23 @@
+from uuid import uuid4
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Avg, Count
 from django.http import JsonResponse, FileResponse, Http404, HttpResponse
 from django.views.decorators.http import require_POST
+from django.utils import timezone
 from users.decorators import role_required
 from community.models import CommunityPost
-from .models import Book, Author, Category, Publisher, BookCopy, DigitalResource, BookReview
+from .models import CATEGORY_NAME_MAX_LENGTH, Book, Author, Category, Publisher, BookCopy, DigitalResource, BookReview
 from circulation.models import Reservation
 from django.core.paginator import Paginator
 from circulation.models import Loan
-from .forms import AuthorForm, BookForm, CatalogImportForm, CategoryForm, CopyAdjustmentForm, PublisherForm
-from .import_service import _add_missing_copies, import_catalog_csv
+from .catalog_stock import add_missing_copies, adjust_copies
+from .forms import AuthorForm, BookForm, BulkCategoryForm, CatalogImportForm, CategoryForm, CopyAdjustmentForm, PublisherForm
+from .import_service import import_catalog_csv
 
 # ==================== READER SIDE ====================
 
@@ -31,8 +36,8 @@ def book_list(request):
             Q(isbn__icontains=query)
         )
 
-    if category_id:
-        books = books.filter(category_id=category_id)
+    if category_id.isascii() and category_id.isdecimal() and len(category_id) <= 18:
+        books = books.filter(category_id=category_id, category__deleted_at__isnull=True)
 
     # Pagination - 8 books per page
     paginator = Paginator(books, 8)
@@ -62,8 +67,8 @@ def book_detail(request, book_id):
     my_review = reviews.filter(user=request.user).first() if request.user.is_authenticated else None
 
     related_books = Book.objects.filter(
-        category=book.category
-    ).exclude(id=book.id).select_related('author')[:4] if book.category else []
+        category_id=book.category_id
+    ).exclude(id=book.id).select_related('author')[:4] if book.active_category else []
 
     digital_resources = book.digital_resources.all()
 
@@ -161,16 +166,21 @@ def manage_books(request):
             Q(author__author_name__icontains=query)
         )
 
-    if category_id:
-        books = books.filter(category_id=category_id)
+    if category_id.isascii() and category_id.isdecimal() and len(category_id) <= 18:
+        books = books.filter(category_id=category_id, category__deleted_at__isnull=True)
 
     categories = Category.objects.all()
 
+    undo_batch = request.session.get('catalog_undo_batch')
+    if undo_batch and not _trashed_books().filter(deletion_batch=undo_batch).exists():
+        request.session.pop('catalog_undo_batch', None)
+        undo_batch = None
     context = {
         'books': books,
         'categories': categories,
         'query': query,
         'selected_category': category_id,
+        'undo_batch': undo_batch,
     }
     return render(request, 'books/manage_books_v2.html', context)
 
@@ -186,7 +196,7 @@ def add_book(request):
             book.total_copies = 0
             book.available_copies = 0
             book.save()
-            _add_missing_copies(book, count)
+            add_missing_copies(book, count)
         messages.success(request, f'《{book.title}》已入库，共生成 {count} 册馆藏副本。')
         return redirect('books:manage_books')
 
@@ -200,8 +210,10 @@ def add_book(request):
 
 @login_required
 @role_required('Admin', 'Librarian')
+@transaction.atomic
 def edit_book(request, book_id):
-    book = get_object_or_404(Book, id=book_id)
+    books = Book.objects.select_for_update() if request.method == 'POST' else Book.objects
+    book = get_object_or_404(books, id=book_id)
     form = BookForm(request.POST or None, request.FILES or None, instance=book)
     form.fields['total_copies'].initial = book.copies.count()
     form.fields['total_copies'].disabled = True
@@ -219,28 +231,188 @@ def edit_book(request, book_id):
     })
 
 
+def _book_has_protected_records(book):
+    return (
+        Loan.objects.filter(copy__book=book).exists()
+        or Reservation.objects.filter(book=book).exists()
+        or BookReview.objects.filter(book=book).exists()
+        or CommunityPost.objects.filter(book=book).exists()
+        or DigitalResource.objects.filter(book=book).exists()
+        or book.copies.filter(status__in=('Issued', 'Reserved')).exists()
+    )
+
+
+def _trash_catalog_book(book, batch):
+    if _book_has_protected_records(book):
+        raise ValidationError('已有借阅、预约、评论或数字资源记录，不能移入回收站。')
+    book.deleted_at = timezone.now()
+    book.deletion_batch = batch
+    book.save(update_fields=('deleted_at', 'deletion_batch'))
+
+
 @login_required
 @role_required('Admin', 'Librarian')
 def delete_book(request, book_id):
     book = get_object_or_404(Book, id=book_id)
-
     if request.method == 'POST':
-        has_history = (
-            Loan.objects.filter(copy__book=book).exists()
-            or Reservation.objects.filter(book=book).exists()
-            or BookReview.objects.filter(book=book).exists()
-            or CommunityPost.objects.filter(book=book).exists()
-            or DigitalResource.objects.filter(book=book).exists()
-        )
-        if has_history:
-            messages.error(request, '该图书已有借阅、预约、评论或数字资源记录，不能删除。请保留书目以维护历史数据。')
-            return redirect('books:manage_books')
         title = book.title
-        book.delete()
-        messages.success(request, f'《{title}》已删除。')
+        batch = uuid4()
+        try:
+            with transaction.atomic():
+                _trash_catalog_book(Book.objects.select_for_update().get(pk=book_id), batch)
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+        except (Book.DoesNotExist, IntegrityError):
+            messages.error(request, '书目已变更，请刷新后重试。')
+        else:
+            request.session['catalog_undo_batch'] = str(batch)
+            messages.success(request, f'《{title}》已移入回收站。')
         return redirect('books:manage_books')
 
     return render(request, 'books/delete_book.html', {'book': book})
+
+
+def _selected_ids(request):
+    raw = request.POST.getlist('selected_ids')
+    if not raw or any(not value.isascii() or not value.isdecimal() or len(value) > 18 for value in raw):
+        raise ValidationError('请勾选要处理的有效记录。')
+    return sorted({int(value) for value in raw})
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def bulk_books(request):
+    action = request.POST.get('action')
+    quantity = None
+    batch = uuid4() if action == 'delete' else None
+    try:
+        selected = _selected_ids(request)
+        if action != 'delete':
+            form = CopyAdjustmentForm(request.POST)
+            if not form.is_valid():
+                raise ValidationError('请选择副本操作，并填写每种图书要调整的册数（1 至 500）。')
+            quantity = form.cleaned_data['quantity']
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect('books:manage_books')
+
+    succeeded = changed_copies = 0
+    failures = []
+    for book_id in selected:
+        label = f'书目编号 {book_id}'
+        try:
+            with transaction.atomic():
+                book = Book.objects.select_for_update().get(pk=book_id)
+                label = f'《{book.title}》'
+                if action == 'delete':
+                    _trash_catalog_book(book, batch)
+                    changed = 0
+                else:
+                    changed = adjust_copies(book, action, quantity)
+        except Book.DoesNotExist:
+            failures.append(f'{label}已不存在')
+        except ValidationError as exc:
+            failures.append(f'{label}{exc.message}')
+        except IntegrityError:
+            failures.append(f'{label}的数据已变更，请刷新后重试')
+        else:
+            succeeded += 1
+            changed_copies += changed
+    if succeeded:
+        if action == 'delete':
+            request.session['catalog_undo_batch'] = str(batch)
+            messages.success(request, f'已将 {succeeded} 种书目移入回收站。')
+        else:
+            messages.success(request, f'已处理 {succeeded} 种图书，共调整 {changed_copies} 册副本。')
+    if failures:
+        messages.warning(request, f'{len(failures)} 项未处理。' + ' '.join(failures[:5]))
+    return redirect('books:manage_books')
+
+
+def _trashed_books():
+    return Book.all_objects.filter(deleted_at__isnull=False)
+
+
+def _restore_books(request, books):
+    count = books.update(deleted_at=None, deletion_batch=None)
+    if count:
+        messages.success(request, f'已恢复 {count} 种书目。')
+    else:
+        messages.info(request, '所选书目已恢复，或回收站中没有这些书目。')
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+def book_trash(request):
+    if request.method == 'POST':
+        try:
+            selected = _selected_ids(request)
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+        else:
+            _restore_books(request, _trashed_books().filter(pk__in=selected))
+        return redirect('books:book_trash')
+
+    books = _trashed_books().order_by('-deleted_at', 'pk')
+    return render(request, 'books/catalog_trash.html', {
+        'items': books, 'kind': '书目', 'unit': '种',
+        'description': '恢复书目时，馆藏副本会一并恢复。',
+        'list_url': 'books:manage_books', 'list_name': '图书目录', 'purge_url': 'books:purge_books',
+    })
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def purge_books(request):
+    try:
+        selected = _selected_ids(request)
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect('books:book_trash')
+
+    books = _trashed_books().filter(pk__in=selected)
+    if request.POST.get('confirm') != 'purge':
+        if not books.exists():
+            messages.info(request, '回收站中没有所选书目。')
+            return redirect('books:book_trash')
+        return render(request, 'books/confirm_catalog_purge.html', {
+            'items': books, 'kind': '书目', 'unit': '种',
+            'warning': '书目和馆藏副本将一起删除，操作无法撤销。',
+            'trash_url': 'books:book_trash', 'purge_url': 'books:purge_books',
+        })
+
+    deleted = 0
+    skipped = []
+    for book_id in selected:
+        try:
+            with transaction.atomic():
+                book = books.select_for_update().get(pk=book_id)
+                if _book_has_protected_records(book):
+                    skipped.append(f'《{book.title}》有关联记录')
+                    continue
+                book.delete()
+        except Book.DoesNotExist:
+            skipped.append(f'书目编号 {book_id} 已不在回收站')
+        except IntegrityError:
+            skipped.append(f'书目编号 {book_id} 的数据已变更')
+        else:
+            deleted += 1
+
+    if deleted:
+        messages.success(request, f'已彻底删除 {deleted} 种书目及其馆藏副本。')
+    if skipped:
+        messages.warning(request, f'{len(skipped)} 项未删除。' + '。'.join(skipped[:5]) + '。')
+    return redirect('books:book_trash')
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def undo_book_deletion(request, batch):
+    _restore_books(request, _trashed_books().filter(deletion_batch=batch))
+    return redirect('books:manage_books')
 
 
 @login_required
@@ -251,26 +423,16 @@ def manage_copies(request, book_id):
     if request.method == 'POST' and form.is_valid():
         quantity = form.cleaned_data['quantity']
         action = form.cleaned_data['action']
-        if action == 'add':
-            if book.copies.count() + quantity > 500:
-                form.add_error('quantity', '单本图书最多管理 500 册馆藏副本。')
-            else:
-                _add_missing_copies(book, book.copies.count() + quantity)
-                messages.success(request, f'已为《{book.title}》增加 {quantity} 册副本。')
-                return redirect('books:manage_copies', book_id=book.id)
+        try:
+            with transaction.atomic():
+                book = Book.objects.select_for_update().get(pk=book_id)
+                adjust_copies(book, action, quantity)
+        except ValidationError as exc:
+            form.add_error('quantity', exc.message)
         else:
-            available_ids = list(
-                book.copies.filter(status='Available').order_by('-id').values_list('id', flat=True)[:quantity]
-            )
-            if len(available_ids) < quantity:
-                form.add_error('quantity', f'当前只有 {len(available_ids)} 册可借副本，不能下架 {quantity} 册。')
-            else:
-                BookCopy.objects.filter(id__in=available_ids).delete()
-                book.total_copies = book.copies.count()
-                book.available_copies = book.copies.filter(status='Available').count()
-                book.save(update_fields=('total_copies', 'available_copies'))
-                messages.success(request, f'已安全下架 {quantity} 册未借出的副本。')
-                return redirect('books:manage_copies', book_id=book.id)
+            verb = '增加' if action == 'add' else '下架'
+            messages.success(request, f'已为《{book.title}》{verb} {quantity} 册副本。')
+            return redirect('books:manage_copies', book_id=book.id)
 
     copies = book.copies.order_by('barcode')
     return render(request, 'books/manage_copies.html', {
@@ -289,15 +451,16 @@ def manage_copies(request, book_id):
 @login_required
 @role_required('Admin', 'Librarian')
 def import_books(request):
-    form = CatalogImportForm(request.POST or None, request.FILES or None)
+    form = CatalogImportForm(
+        request.POST if request.method == 'POST' else None,
+        request.FILES if request.method == 'POST' else None,
+    )
     report = None
     if request.method == 'POST' and form.is_valid():
         try:
             report = import_catalog_csv(form.cleaned_data['file'])
         except ValueError as exc:
             form.add_error('file', str(exc))
-        else:
-            messages.success(request, f'导入处理完成：新增 {report.created} 本，更新 {report.updated} 本，新增副本 {report.copies_added} 册，跳过 {report.skipped} 行。')
     return render(request, 'books/import_books.html', {'form': form, 'report': report})
 
 
@@ -323,6 +486,7 @@ def _reference_form(request, form_class, instance, title, list_url, success_text
         'form': form,
         'page_title': title,
         'list_url': list_url,
+        'category_example': CategoryForm.example_description if form_class is CategoryForm else '',
     })
 
 
@@ -365,7 +529,134 @@ def delete_author(request, author_id):
 @role_required('Admin', 'Librarian')
 def manage_categories(request):
     categories = Category.objects.all().order_by('category_name')
-    return render(request, 'books/manage_categories.html', {'categories': categories})
+    undo_batch = request.session.get('category_undo_batch')
+    if undo_batch and not _trashed_categories().filter(deletion_batch=undo_batch).exists():
+        request.session.pop('category_undo_batch', None)
+        undo_batch = None
+    return render(request, 'books/manage_categories.html', {
+        'categories': categories,
+        'undo_batch': undo_batch,
+    })
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+def bulk_add_categories(request):
+    form = BulkCategoryForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        created = existing = trashed = 0
+        with transaction.atomic():
+            for name in form.cleaned_data['names']:
+                category, was_created = Category.all_objects.get_or_create(category_name=name)
+                if category.deleted_at:
+                    trashed += 1
+                elif was_created:
+                    created += 1
+                else:
+                    existing += 1
+        messages.success(request, f'新增 {created} 个分类，已有 {existing} 个。')
+        if trashed:
+            messages.warning(request, f'{trashed} 个同名分类在回收站，可从回收站恢复。')
+        return redirect('books:manage_categories')
+    return render(request, 'books/reference_form.html', {
+        'form': form, 'page_title': '批量新增分类', 'list_url': 'books:manage_categories',
+        'intro': f'每行填写一个分类名称，每批最多 100 个分类，每个名称最多 {CATEGORY_NAME_MAX_LENGTH} 个字符。',
+    })
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def bulk_delete_categories(request):
+    try:
+        selected = _selected_ids(request)
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect('books:manage_categories')
+
+    _trash_categories(request, Category.objects.filter(pk__in=selected))
+    return redirect('books:manage_categories')
+
+
+def _trash_categories(request, categories):
+    batch = uuid4()
+    count = categories.update(deleted_at=timezone.now(), deletion_batch=batch)
+    if count:
+        request.session['category_undo_batch'] = str(batch)
+        messages.success(request, f'已将 {count} 个分类移入回收站。')
+    else:
+        messages.info(request, '所选分类已不在分类列表中。')
+
+
+def _trashed_categories():
+    return Category.all_objects.filter(deleted_at__isnull=False)
+
+
+def _restore_categories(request, categories):
+    count = categories.update(deleted_at=None, deletion_batch=None)
+    if count:
+        messages.success(request, f'已恢复 {count} 个分类。')
+    else:
+        messages.info(request, '所选分类已不在回收站。')
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+def category_trash(request):
+    categories = _trashed_categories().order_by('-deleted_at', 'pk')
+    if request.method == 'POST':
+        try:
+            selected = _selected_ids(request)
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+        else:
+            _restore_categories(request, categories.filter(pk__in=selected))
+        return redirect('books:category_trash')
+    return render(request, 'books/catalog_trash.html', {
+        'items': categories, 'kind': '分类', 'unit': '个',
+        'description': '恢复分类时，仍与该分类关联的图书会重新显示原分类。',
+        'list_url': 'books:manage_categories', 'list_name': '分类管理', 'purge_url': 'books:purge_categories',
+    })
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def undo_category_deletion(request, batch):
+    _restore_categories(request, _trashed_categories().filter(deletion_batch=batch))
+    return redirect('books:manage_categories')
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+@require_POST
+def purge_categories(request):
+    try:
+        selected = _selected_ids(request)
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect('books:category_trash')
+
+    categories = _trashed_categories().filter(pk__in=selected)
+    if request.POST.get('confirm') != 'purge':
+        if not categories.exists():
+            messages.info(request, '回收站中没有所选分类。')
+            return redirect('books:category_trash')
+        return render(request, 'books/confirm_catalog_purge.html', {
+            'items': categories, 'kind': '分类', 'unit': '个',
+            'warning': '彻底删除后，关联图书会归为未分类，分类无法撤销或恢复。',
+            'trash_url': 'books:category_trash', 'purge_url': 'books:purge_categories',
+        })
+
+    with transaction.atomic():
+        locked_ids = list(categories.select_for_update().order_by('pk').values_list('pk', flat=True))
+        _, deleted = categories.filter(pk__in=locked_ids).delete()
+    count = deleted.get(Category._meta.label, 0)
+    if count:
+        messages.success(request, f'已彻底删除 {count} 个分类，关联图书已归为未分类。')
+    if count < len(selected):
+        messages.info(request, f'{len(selected) - count} 个分类已不在回收站。')
+    return redirect('books:category_trash')
 
 
 @login_required
@@ -376,19 +667,20 @@ def add_category(request):
 
 @login_required
 @role_required('Admin', 'Librarian')
+@transaction.atomic
 def edit_category(request, category_id):
-    category = get_object_or_404(Category, id=category_id)
+    categories = Category.objects.select_for_update() if request.method == 'POST' else Category.objects
+    category = get_object_or_404(categories, id=category_id)
     return _reference_form(request, CategoryForm, category, '编辑分类', 'books:manage_categories', '分类信息已更新。')
 
 
 @login_required
 @role_required('Admin', 'Librarian')
 def delete_category(request, category_id):
-    category = get_object_or_404(Category, id=category_id)
     if request.method == 'POST':
-        category.delete()
-        messages.success(request, "Category deleted successfully!")
+        _trash_categories(request, Category.objects.filter(pk=category_id))
         return redirect('books:manage_categories')
+    category = get_object_or_404(Category, id=category_id)
     return render(request, 'books/delete_category.html', {'category': category})
 
 
@@ -489,8 +781,8 @@ def live_search_books(request):
             Q(isbn__icontains=query)
         )
 
-    if category_id:
-        books = books.filter(category_id=category_id)
+    if category_id.isascii() and category_id.isdecimal() and len(category_id) <= 18:
+        books = books.filter(category_id=category_id, category__deleted_at__isnull=True)
 
     # Sorting
     if sort_by == 'title':
@@ -506,11 +798,12 @@ def live_search_books(request):
 
     results = []
     for book in books[:30]:
+        category = book.active_category
         results.append({
             'id': book.id,
             'title': book.title,
             'author': book.author.author_name if book.author else 'Unknown',
-            'category': book.category.category_name if book.category else 'General',
+            'category': category.category_name if category else '未分类',
             'available': book.available_copies,
             'url': f'/books/{book.id}/'
         })

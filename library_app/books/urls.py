@@ -9,6 +9,10 @@ urlpatterns = [
     
     # Phase 6 - Book Management
     path('manage/', views.manage_books, name='manage_books'),
+    path('manage/bulk/', views.bulk_books, name='bulk_books'),
+    path('manage/trash/', views.book_trash, name='book_trash'),
+    path('manage/trash/purge/', views.purge_books, name='purge_books'),
+    path('manage/trash/<uuid:batch>/undo/', views.undo_book_deletion, name='undo_book_deletion'),
     path('add/', views.add_book, name='add_book'),
     path('import/', views.import_books, name='import_books'),
     path('import/template.csv', views.download_import_csv, name='download_import_csv'),
@@ -24,6 +28,11 @@ path('authors/<int:author_id>/delete/', views.delete_author, name='delete_author
 # Categories
 path('categories/', views.manage_categories, name='manage_categories'),
 path('categories/add/', views.add_category, name='add_category'),
+path('categories/bulk/add/', views.bulk_add_categories, name='bulk_add_categories'),
+path('categories/bulk/delete/', views.bulk_delete_categories, name='bulk_delete_categories'),
+path('categories/trash/', views.category_trash, name='category_trash'),
+path('categories/trash/purge/', views.purge_categories, name='purge_categories'),
+path('categories/trash/<uuid:batch>/undo/', views.undo_category_deletion, name='undo_category_deletion'),
 path('categories/<int:category_id>/edit/', views.edit_category, name='edit_category'),
 path('categories/<int:category_id>/delete/', views.delete_category, name='delete_category'),
 

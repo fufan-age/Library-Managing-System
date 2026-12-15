@@ -12,7 +12,7 @@ class RecommendationUnavailable(Exception):
 
 def _reader_categories(user):
     return list(
-        Loan.objects.filter(user=user)
+        Loan.objects.filter(user=user, copy__book__category__deleted_at__isnull=True)
         .select_related("copy__book__category")
         .order_by("-loan_date")
         .values_list("copy__book__category__category_name", flat=True)[:10]
@@ -34,7 +34,7 @@ def recommend_books(user, preference):
             "id": book.pk,
             "title": book.title,
             "author": book.author.author_name if book.author else "",
-            "category": book.category.category_name if book.category else "",
+            "category": getattr(book.active_category, "category_name", ""),
             "summary": book.summary[:500] or "系统没有录入简介",
         }
         for book in books

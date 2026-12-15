@@ -1,7 +1,9 @@
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Length
+from django.db.models.lookups import LessThanOrEqual
 
-# Create your models here.
-from django.db import models
+CATEGORY_NAME_MAX_LENGTH = 30
 
 class Author(models.Model):
     author_name = models.CharField(max_length=150)
@@ -20,9 +22,46 @@ class Publisher(models.Model):
     def __str__(self):
         return self.publisher_name
 
+class ActiveCatalogManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Category(models.Model):
-    category_name = models.CharField(max_length=100, unique=True)
+    class DescriptionLimit(models.IntegerChoices):
+        SHORT = 350, "少于 350 字"
+        STANDARD = 500, "少于 500 字（默认）"
+        LONG = 800, "少于 800 字"
+        EXTENDED = 1000, "少于 1000 字"
+
+    category_name = models.CharField(max_length=CATEGORY_NAME_MAX_LENGTH, unique=True)
     description = models.TextField(blank=True)
+    description_limit = models.PositiveSmallIntegerField(
+        "分类说明字数", choices=DescriptionLimit, default=DescriptionLimit.STANDARD,
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+    deletion_batch = models.UUIDField(null=True, blank=True, db_index=True, editable=False)
+
+    objects = ActiveCatalogManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        constraints = [
+            models.CheckConstraint(
+                condition=LessThanOrEqual(Length("category_name"), CATEGORY_NAME_MAX_LENGTH),
+                name="category_name_length_at_most_30",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.description_limit in self.DescriptionLimit.values and len(self.description or "") >= self.description_limit:
+            raise ValidationError({"description": f"分类说明必须少于 {self.description_limit} 字。"})
+        if self.category_name and Category.all_objects.filter(
+            category_name=self.category_name, deleted_at__isnull=False,
+        ).exclude(pk=self.pk).exists():
+            raise ValidationError({"category_name": "同名分类在回收站，请先恢复原分类。"})
 
     def __str__(self):
         return self.category_name
@@ -46,12 +85,30 @@ class Book(models.Model):
     keywords = models.TextField(blank=True)  # for search
     average_rating = models.DecimalField(max_digits=3, decimal_places=2, default=0.00)
     created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+    deletion_batch = models.UUIDField(null=True, blank=True, db_index=True, editable=False)
+
+    objects = ActiveCatalogManager()
+    all_objects = models.Manager()
+
+    def clean(self):
+        super().clean()
+        if self.isbn and Book.all_objects.filter(
+            isbn=self.isbn, deleted_at__isnull=False,
+        ).exclude(pk=self.pk).exists():
+            raise ValidationError({"isbn": "此编号的书目在回收站，请先恢复原书目。"})
 
     def __str__(self):
         return self.title
 
+    @property
+    def active_category(self):
+        category = self.category
+        return category if category and not category.deleted_at else None
+
     class Meta:
         ordering = ['title']
+        base_manager_name = 'all_objects'
 
 class BookCopy(models.Model):
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='copies')

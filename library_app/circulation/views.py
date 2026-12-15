@@ -13,7 +13,7 @@ from django.http import JsonResponse
 @role_required('Reader')
 @require_POST
 def borrow_book(request, copy_id):
-    copy = get_object_or_404(BookCopy, id=copy_id)
+    copy = get_object_or_404(BookCopy, id=copy_id, book__deleted_at__isnull=True)
 
     try:
         loan = CirculationService.borrow_book(request.user, copy)
