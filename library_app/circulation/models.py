@@ -23,6 +23,14 @@ class Loan(models.Model):
     )
     fine_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["copy"], condition=models.Q(status__in=["Active", "Overdue"]),
+                name="one_open_loan_per_copy",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.user} - {self.copy}"
 
@@ -35,20 +43,47 @@ class Loan(models.Model):
         super().save(*args, **kwargs)
 
 class Reservation(models.Model):
-    user = models.ForeignKey('users.CustomUser', on_delete=models.CASCADE, related_name='reservations')
+    class Status(models.TextChoices):
+        PENDING = "Pending", "等待中"
+        READY = "Ready", "待领取"
+        FULFILLED = "Fulfilled", "已完成"
+        CANCELLED = "Cancelled", "已取消"
+        EXPIRED = "Expired", "已过期"
+
+    ACTIVE_STATUSES = (Status.PENDING, Status.READY)
+
+    user = models.ForeignKey('users.CustomUser', on_delete=models.PROTECT, related_name='reservations')
     book = models.ForeignKey('books.Book', on_delete=models.CASCADE)
     reservation_date = models.DateField(auto_now_add=True)
     expiry_date = models.DateField()
-    status = models.CharField(
-        max_length=20,
-        choices=[
-            ('Pending', 'Pending'),
-            ('Fulfilled', 'Fulfilled'),
-            ('Cancelled', 'Cancelled'),
-            ('Expired', 'Expired')
-        ],
-        default='Pending'
+    held_copy = models.ForeignKey(
+        'books.BookCopy', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='reservations',
     )
+    pickup_deadline = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "book"], condition=models.Q(status__in=["Pending", "Ready"]),
+                name="one_active_reservation_per_reader_book",
+            ),
+            models.UniqueConstraint(
+                fields=["held_copy"], condition=models.Q(status="Ready"),
+                name="one_ready_reservation_per_copy",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="Ready", held_copy__isnull=False, pickup_deadline__isnull=False)
+                    | ~models.Q(status="Ready")
+                ),
+                name="ready_reservation_has_copy_deadline",
+            ),
+        ]
+        indexes = [models.Index(fields=["book", "status", "reservation_date", "id"], name="reservation_book_queue_idx")]
 
     def __str__(self):
         return f"{self.user} reserved {self.book}"

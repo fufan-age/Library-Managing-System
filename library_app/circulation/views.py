@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from books.models import Book, BookCopy
@@ -26,17 +27,17 @@ def borrow_book(request, copy_id):
                 'due_date': str(loan.due_date)
             })
 
-        messages.success(request, f"Successfully borrowed '{copy.book.title}'.")
+        messages.success(request, f"已借阅《{copy.book.title}》，应还日期 {loan.due_date}。")
         return redirect('books:book_detail', book_id=copy.book.id)
 
-    except Exception as e:
+    except ValidationError as e:
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({
                 'success': False,
-                'message': str(e)
+                'message': e.message
             }, status=400)
 
-        messages.error(request, str(e))
+        messages.error(request, e.message)
         return redirect('books:book_detail', book_id=copy.book.id)
 
 
@@ -51,8 +52,8 @@ def return_book(request, loan_id):
             messages.warning(request, f"Book returned. Fine of ₹{fine} applied.")
         else:
             messages.success(request, "Book returned successfully.")
-    except Exception as e:
-        messages.error(request, str(e))
+    except ValidationError as e:
+        messages.error(request, e.message)
     return redirect('circulation:my_books')
 
 
@@ -76,9 +77,9 @@ def reserve_book(request, book_id):
     book = get_object_or_404(Book, id=book_id)
     try:
         CirculationService.reserve_book(request.user, book)
-        messages.success(request, f"Successfully reserved '{book.title}'.")
-    except Exception as e:
-        messages.error(request, str(e))
+        messages.success(request, f"已预约《{book.title}》。")
+    except ValidationError as e:
+        messages.error(request, e.message)
     return redirect('books:book_detail', book_id=book.id)
 
 
@@ -87,19 +88,39 @@ def reserve_book(request, book_id):
 @require_POST
 def cancel_reservation(request, reservation_id):
     reservation = get_object_or_404(
-        Reservation, id=reservation_id, user=request.user, status='Pending'
+        Reservation, id=reservation_id, user=request.user, book__deleted_at__isnull=True,
     )
-    reservation.status = 'Cancelled'
-    reservation.save()
-    messages.success(request, f"Reservation for '{reservation.book.title}' cancelled.")
+    try:
+        CirculationService.cancel_reservation(request.user, reservation)
+        messages.success(request, f"已取消《{reservation.book.title}》的预约。")
+    except ValidationError as e:
+        messages.error(request, e.message)
     return redirect('dashboard')
+
+
+@login_required
+@role_required('Reader')
+@require_POST
+def claim_reservation(request, reservation_id):
+    reservation = get_object_or_404(
+        Reservation, id=reservation_id, user=request.user, book__deleted_at__isnull=True,
+    )
+    try:
+        loan = CirculationService.claim_reservation(request.user, reservation)
+        messages.success(request, f"已领取并借阅《{reservation.book.title}》，应还日期 {loan.due_date}。")
+    except ValidationError as e:
+        messages.error(request, e.message)
+    return redirect('books:book_detail', book_id=reservation.book_id)
 
 
 @login_required
 @role_required('Reader')
 def my_books(request):
     loans = Loan.objects.filter(user=request.user).select_related('copy__book').order_by('-loan_date')
-    return render(request, 'circulation/my_books.html', {'loans': loans})
+    return render(request, 'circulation/my_books.html', {
+        'loans': loans,
+        'borrow_days': CirculationService.MAX_BORROW_DAYS,
+    })
 
 
 @login_required

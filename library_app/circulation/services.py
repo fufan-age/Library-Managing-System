@@ -1,141 +1,115 @@
-from datetime import timedelta, date
-from django.db import transaction
-from django.core.exceptions import ValidationError
+from datetime import timedelta
 from decimal import Decimal
-from .models import Loan, Fine, Reservation
-from books.models import Book, BookCopy
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from books.models import Book
+from users.models import CustomUser
 from users.notifications import create_notification
+
+from .models import Fine, Loan, Reservation
+from .reservations import WAITING_DAYS, reconcile_queue, release_hold
 
 
 class CirculationService:
-
     FINE_PER_DAY = Decimal('5.00')
     MAX_BORROW_DAYS = 14
     MAX_RENEW_DAYS = 7
     MAX_RENEWS = 2
 
     @staticmethod
-    @transaction.atomic
+    def _book_operation(book_id, operation, *args):
+        with transaction.atomic():
+            book = Book.objects.select_for_update().filter(pk=book_id).first()
+            if book is None:
+                raise ValidationError("该书目已下架。")
+            now = timezone.now()
+            reconcile_queue(book, now)
+            # Keep expiry and reassignment even when the requested action is rejected.
+            try:
+                with transaction.atomic():
+                    return operation(book, now, *args)
+            except ValidationError as exc:
+                failure = exc
+        raise failure
+
+    @staticmethod
     def borrow_book(user, copy):
-        try:
-            Book.objects.select_for_update().get(pk=copy.book_id)
-            copy = BookCopy.objects.select_for_update().get(pk=copy.pk)
-        except (Book.DoesNotExist, BookCopy.DoesNotExist) as exc:
-            raise ValidationError("该书目或副本已下架。") from exc
-        if copy.status != 'Available':
-            raise ValidationError("This book copy is not available.")
+        return CirculationService._book_operation(copy.book_id, CirculationService._borrow, user.pk, copy.pk)
 
+    @staticmethod
+    def _borrow(book, now, user_id, copy_id):
+        copy = book.copies.filter(pk=copy_id, status="Available").first()
+        if copy is None:
+            raise ValidationError("该副本当前不可直接借阅。")
+        return CirculationService._issue_copy(book, now, user_id, copy)
+
+    @staticmethod
+    def _issue_copy(book, now, user_id, copy):
+        user = CustomUser.objects.select_for_update().get(pk=user_id)
         if user.total_fines > 0:
-            raise ValidationError("Please clear your outstanding fines before borrowing.")
-
-        active_loans = Loan.objects.filter(user=user, status__in=['Active', 'Overdue']).count()
+            raise ValidationError("请先结清欠费再办理借阅。")
+        active_loans = Loan.objects.filter(user=user, status__in=["Active", "Overdue"]).count()
         if active_loans >= user.borrowing_limit:
-            raise ValidationError(f"You have reached your borrowing limit ({user.borrowing_limit} books).")
+            raise ValidationError(f"你已达到借阅上限（{user.borrowing_limit} 册）。")
 
-        due_date = date.today() + timedelta(days=CirculationService.MAX_BORROW_DAYS)
-
-        loan = Loan.objects.create(
-            user=user,
-            copy=copy,
-            due_date=due_date,
-            status='Active'
-        )
-
-        copy.status = 'Issued'
-        copy.save()
-
-        book = copy.book
-        book.available_copies = book.copies.filter(status='Available').count()
-        book.save()
-
-        # Notification (BEFORE return)
+        due_date = timezone.localdate(now) + timedelta(days=CirculationService.MAX_BORROW_DAYS)
+        loan = Loan.objects.create(user=user, copy=copy, due_date=due_date, status="Active")
+        copy.status = "Issued"
+        copy.save(update_fields=["status"])
+        Book.objects.filter(pk=book.pk).update(available_copies=book.copies.filter(status="Available").count())
         create_notification(
-            user=user,
-            title='Book Borrowed Successfully',
-            message=f'You borrowed "{copy.book.title}". Due date: {due_date}.',
-            notification_type='general',
-            link='/circulation/my-books/',
-            send_email=False
+            user, "借阅成功", f"已借阅《{book.title}》，应还日期 {due_date}。",
+            link=reverse("circulation:my_books"),
         )
-
         return loan
 
     @staticmethod
-    @transaction.atomic
     def return_book(loan):
-        if loan.status == 'Returned':
-            raise ValidationError("This book is already returned.")
+        return CirculationService._book_operation(loan.copy.book_id, CirculationService._return, loan.pk)
 
-        today = date.today()
+    @staticmethod
+    def _return(book, now, loan_id):
+        loan = Loan.objects.select_for_update().get(pk=loan_id, copy__book=book)
+        if loan.status not in ("Active", "Overdue"):
+            raise ValidationError("该借阅单当前不可归还。")
+
+        today = timezone.localdate(now)
         loan.return_date = today
-        loan.status = 'Returned'
-
-        fine_amount = Decimal('0.00')
+        loan.status = "Returned"
+        fine_amount = Decimal("0.00")
         if loan.due_date < today:
-            days_overdue = (today - loan.due_date).days
-            fine_amount = Decimal(days_overdue) * CirculationService.FINE_PER_DAY
+            fine_amount = (today - loan.due_date).days * CirculationService.FINE_PER_DAY
             loan.fine_amount = fine_amount
+            user = CustomUser.objects.select_for_update().get(pk=loan.user_id)
+            Fine.objects.create(loan=loan, user=user, amount=fine_amount, status="Unpaid")
+            user.total_fines += fine_amount
+            user.save(update_fields=["total_fines"])
+        loan.save(update_fields=["return_date", "status", "fine_amount"])
 
-            Fine.objects.create(
-                loan=loan,
-                user=loan.user,
-                amount=fine_amount,
-                status='Unpaid'
-            )
-            loan.user.total_fines += fine_amount
-            loan.user.save()
-
-        loan.save()
-
-        copy = loan.copy
-        copy.status = 'Available'
-        copy.save()
-
-        book = copy.book
-        book.available_copies = book.copies.filter(status='Available').count()
-        book.save()
-
-        # Notifications (BEFORE return)
-        if fine_amount > 0:
+        book.copies.filter(pk=loan.copy_id).update(status="Available")
+        reconcile_queue(book, now)
+        if fine_amount:
             create_notification(
-                user=loan.user,
-                title='Fine Applied',
-                message=f'A fine of ₹{fine_amount} was applied for overdue book "{loan.copy.book.title}".',
-                notification_type='fine',
-                link='/fines/',
-                send_email=True
+                loan.user, "Fine Applied", f'A fine of ₹{fine_amount} was applied for overdue book "{book.title}".',
+                notification_type="fine", link=reverse("fine_history"), send_email=True,
             )
         else:
             create_notification(
-                user=loan.user,
-                title='Book Returned',
-                message=f'You successfully returned "{loan.copy.book.title}".',
-                notification_type='general',
-                link='/circulation/my-books/',
-                send_email=False
+                loan.user, "归还成功", f"已归还《{book.title}》。",
+                link=reverse("circulation:my_books"),
             )
-
-        # Notify reservation users
-        pending_reservations = Reservation.objects.filter(
-            book=copy.book,
-            status='Pending'
-        ).select_related('user')
-
-        for reservation in pending_reservations:
-            create_notification(
-                user=reservation.user,
-                title='Reserved Book Available',
-                message=f'Good news! "{copy.book.title}" is now available. Please borrow it soon.',
-                notification_type='reservation',
-                link=f'/books/{copy.book.id}/',
-                send_email=True
-            )
-
         return loan, fine_amount
 
     @staticmethod
     @transaction.atomic
     def renew_book(loan):
+        # Acquire locks in the same order as return so stale requests cannot undo a return.
+        Book.objects.select_for_update().get(pk=loan.copy.book_id)
+        loan = Loan.objects.select_for_update().get(pk=loan.pk)
         if loan.status not in ['Active', 'Overdue']:
             raise ValidationError("Only active or overdue loans can be renewed.")
 
@@ -144,48 +118,70 @@ class CirculationService:
 
         loan.due_date = loan.due_date + timedelta(days=CirculationService.MAX_RENEW_DAYS)
         loan.status = 'Active'
-        loan.save()
-
+        loan.save(update_fields=["due_date", "status"])
         create_notification(
-            user=loan.user,
-            title='Book Renewed',
-            message=f'Your book "{loan.copy.book.title}" was renewed. New due date: {loan.due_date}.',
-            notification_type='general',
-            link='/circulation/my-books/',
-            send_email=False
+            loan.user, "Book Renewed",
+            f'Your book "{loan.copy.book.title}" was renewed. New due date: {loan.due_date}.',
+            link=reverse("circulation:my_books"),
         )
-
         return loan
 
     @staticmethod
-    @transaction.atomic
     def reserve_book(user, book):
-        try:
-            book = Book.objects.select_for_update().get(pk=book.pk)
-        except Book.DoesNotExist as exc:
-            raise ValidationError("该书目已移入回收站。") from exc
-        existing = Reservation.objects.filter(user=user, book=book, status='Pending').exists()
-        if existing:
-            raise ValidationError("You already have a pending reservation for this book.")
+        return CirculationService._book_operation(book.pk, CirculationService._reserve, user.pk)
 
-        available = book.copies.filter(status='Available').exists()
-        if available:
-            raise ValidationError("This book is currently available. You can borrow it directly.")
+    @staticmethod
+    def _reserve(book, now, user_id):
+        if Reservation.objects.filter(
+            user_id=user_id, book=book, status__in=Reservation.ACTIVE_STATUSES
+        ).exists():
+            raise ValidationError("你已有这本书的有效预约。")
+        if book.copies.filter(status="Available").exists():
+            raise ValidationError("这本书当前有可借副本，请直接借阅。")
 
         reservation = Reservation.objects.create(
-            user=user,
-            book=book,
-            expiry_date=date.today() + timedelta(days=7),
-            status='Pending'
+            user_id=user_id, book=book, expiry_date=timezone.localdate(now) + timedelta(days=WAITING_DAYS),
         )
-
         create_notification(
-            user=user,
-            title='Book Reserved',
-            message=f'You reserved "{book.title}". We will notify you when it becomes available.',
-            notification_type='reservation',
-            link='/dashboard/',
-            send_email=False
+            reservation.user, "图书预约已提交", f"《{book.title}》已加入预约队列。",
+            notification_type="reservation", link=reverse("dashboard"),
+        )
+        return reservation
+
+    @staticmethod
+    def claim_reservation(user, reservation):
+        return CirculationService._book_operation(
+            reservation.book_id, CirculationService._claim, user.pk, reservation.pk,
         )
 
-        return reservation
+    @staticmethod
+    def _claim(book, now, user_id, reservation_id):
+        reservation = Reservation.objects.filter(
+            pk=reservation_id, book=book, user_id=user_id, status=Reservation.Status.READY,
+        ).first()
+        if reservation is None:
+            raise ValidationError("这条预约当前不可领取，请查看最新状态。")
+        copy = book.copies.filter(pk=reservation.held_copy_id, status="Reserved").first()
+        if copy is None:
+            raise ValidationError("保留副本当前不可领取，请联系馆员。")
+
+        loan = CirculationService._issue_copy(book, now, user_id, copy)
+        reservation.status = Reservation.Status.FULFILLED
+        reservation.save(update_fields=["status"])
+        return loan
+
+    @staticmethod
+    def cancel_reservation(user, reservation):
+        return CirculationService._book_operation(
+            reservation.book_id, CirculationService._cancel, user.pk, reservation.pk,
+        )
+
+    @staticmethod
+    def _cancel(book, now, user_id, reservation_id):
+        reservation = Reservation.objects.filter(
+            pk=reservation_id, book=book, user_id=user_id, status__in=Reservation.ACTIVE_STATUSES,
+        ).first()
+        if reservation is None:
+            raise ValidationError("这条预约已结束，请查看最新状态。")
+        release_hold(book, reservation, Reservation.Status.CANCELLED)
+        reconcile_queue(book, now)

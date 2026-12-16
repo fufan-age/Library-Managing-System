@@ -120,20 +120,14 @@
                         {% if reservations %}
                         <ul class="list-group list-group-flush">
                             {% for res in reservations %}
-                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
-                                <div>
-                                    <span>{{ res.book.title }}</span><br>
-                                    <small class="text-muted">预约于 {{ res.reservation_date }} · 失效于 {{ res.expiry_date }}</small>
-                                </div>
-                                <form method="POST" action="{% url 'circulation:cancel_reservation' res.id %}" onsubmit="return confirm('确定取消这条预约吗？');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">取消预约</button>
-                                </form>
+                            <li class="list-group-item px-0">
+                                <a class="d-inline-block mb-1" href="{% url 'books:book_detail' res.book_id %}">{{ res.book.title }}</a>
+                                {% include 'circulation/reservation_status.html' with reservation=res %}
                             </li>
                             {% endfor %}
                         </ul>
                         {% else %}
-                        <p class="text-muted mb-0">当前没有有效预约。</p>
+                        <p class="text-muted mb-0">当前没有预约记录。</p>
                         {% endif %}
                     </div>
                 </div>

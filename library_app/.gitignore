@@ -10,3 +10,4 @@ staticfiles/
 /logs/db-before-book-recycle-bin-*.sqlite3
 /logs/db-before-category-recycle-bin-*.sqlite3
 /logs/db-before-category-name-limit-*.sqlite3
+/logs/db-before-reservation-queue-*.sqlite3

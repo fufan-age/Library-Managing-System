@@ -207,17 +207,19 @@
             <div class="col-lg-4">
                 <div class="card card-custom">
                     <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0"><i class="bi bi-lightning-charge"></i> Actions</h5>
+                        <h5 class="mb-0"><i class="bi bi-lightning-charge"></i> 借阅与预约</h5>
                     </div>
                     <div class="card-body">
-                        {% if my_reservation %}
-                        <div class="alert alert-info py-2" role="status">
-                            已预约，预约日期 {{ my_reservation.reservation_date }}。
+                        {% if not my_reservation or my_reservation.status != 'Ready' %}
+                        <p class="small text-secondary mb-3">借阅期限 {{ borrow_days }} 天，自借出之日起计算。</p>
+                        {% endif %}
+                        {% if latest_reservation %}
+                        <div class="mb-3">
+                            {% include 'circulation/reservation_status.html' with reservation=latest_reservation %}
                         </div>
-                        <form method="post" action="{% url 'circulation:cancel_reservation' my_reservation.id %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-danger w-100">取消预约</button>
-                        </form>
+                        {% endif %}
+                        {% if my_reservation %}
+                        {% include 'circulation/reservation_status.html' with reservation=my_reservation %}
                         {% elif available_copies %}
                         <div class="alert alert-success py-2">
                             <i class="bi bi-check-circle"></i> 当前可借 {{ available_copies|length }} 册。
@@ -272,17 +274,17 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content" style="border-radius: 16px;">
                 <div class="modal-header border-0">
-                    <h5 class="modal-title">Confirm Borrow</h5>
+                    <h5 class="modal-title">确认借阅</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <p>Are you sure you want to borrow <strong id="modalBookTitle"></strong>?</p>
-                    <p class="text-muted small mb-0">Due date will be set to 14 days from today.</p>
+                    <p>确定借阅《<strong id="modalBookTitle"></strong>》吗？</p>
+                    <p class="text-muted small mb-0">借阅期限 {{ borrow_days }} 天，自借出之日起计算。</p>
                 </div>
                 <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-outline-secondary btn-custom" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-secondary btn-custom" data-bs-dismiss="modal">取消</button>
                     <button type="button" id="confirmBorrowBtn" class="btn btn-success btn-custom">
-                    Yes, Borrow
+                    确认借阅
                     </button>
                 </div>
             </div>
@@ -297,7 +299,7 @@
         const borrowModal = new bootstrap.Modal(borrowModalEl);
         const modalBookTitle = document.getElementById('modalBookTitle');
         const confirmBorrowBtn = document.getElementById('confirmBorrowBtn');
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
 
         let selectedCopyId = null;
 
@@ -318,7 +320,7 @@
 
             if (!selectedCopyId) return;
 
-            confirmBorrowBtn.innerHTML = 'Borrowing...';
+            confirmBorrowBtn.textContent = '正在借阅…';
             confirmBorrowBtn.disabled = true;
 
             fetch(`/circulation/borrow/${selectedCopyId}/`, {
@@ -331,11 +333,11 @@
                 .then(response => response.json())
                 .then(data => {
                     borrowModal.hide();
-                    confirmBorrowBtn.innerHTML = 'Yes, Borrow';
+                    confirmBorrowBtn.textContent = '确认借阅';
                     confirmBorrowBtn.disabled = false;
 
                     if (data.success) {
-                        showToast(data.message + ` Due date: ${data.due_date}`, 'success');
+                        showToast(`借阅成功，应还日期 ${data.due_date}。`, 'success');
 
                         // Optional: reload after 1.5 seconds so availability updates
                         setTimeout(() => {
@@ -347,9 +349,9 @@
                 })
                 .catch(error => {
                     borrowModal.hide();
-                    confirmBorrowBtn.innerHTML = 'Yes, Borrow';
+                    confirmBorrowBtn.textContent = '确认借阅';
                     confirmBorrowBtn.disabled = false;
-                    showToast('Something went wrong. Please try again.', 'error');
+                    showToast('借阅请求未完成，请刷新页面确认借阅状态。', 'error');
                     console.error(error);
                 });
         });

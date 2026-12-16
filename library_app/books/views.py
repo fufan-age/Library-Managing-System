@@ -13,6 +13,8 @@ from users.decorators import role_required
 from community.models import CommunityPost
 from .models import CATEGORY_NAME_MAX_LENGTH, Book, Author, Category, Publisher, BookCopy, DigitalResource, BookReview
 from circulation.models import Reservation
+from circulation.reservations import refresh_reservations
+from circulation.services import CirculationService
 from django.core.paginator import Paginator
 from circulation.models import Loan
 from .catalog_stock import add_missing_copies, adjust_copies
@@ -55,13 +57,15 @@ def book_list(request):
 
 
 def book_detail(request, book_id):
+    refresh_reservations([book_id])
     book = get_object_or_404(Book, id=book_id)
     available_copies = book.copies.filter(status='Available')
-    my_reservation = (
-        Reservation.objects.filter(user=request.user, book=book, status='Pending').first()
-        if request.user.is_authenticated
-        else None
+    reservations = (
+        request.user.reservations.filter(book=book).order_by("-pk")
+        if request.user.is_authenticated and request.user.is_reader()
+        else Reservation.objects.none()
     )
+    my_reservation = reservations.filter(status__in=Reservation.ACTIVE_STATUSES).first()
 
     reviews = book.reviews.select_related('user').order_by('-created_at')
     my_review = reviews.filter(user=request.user).first() if request.user.is_authenticated else None
@@ -75,11 +79,13 @@ def book_detail(request, book_id):
     context = {
         'book': book,
         'available_copies': available_copies,
+        'borrow_days': CirculationService.MAX_BORROW_DAYS,
         'my_review': my_review,
         'reviews': reviews,
         'related_books': related_books,
         'digital_resources': digital_resources,
         'my_reservation': my_reservation,
+        'latest_reservation': reservations.first() if my_reservation is None else None,
     }
     return render(request, 'books/book_detail.html', context)
 
@@ -418,6 +424,7 @@ def undo_book_deletion(request, batch):
 @login_required
 @role_required('Admin', 'Librarian')
 def manage_copies(request, book_id):
+    refresh_reservations([book_id])
     book = get_object_or_404(Book, id=book_id)
     form = CopyAdjustmentForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():

@@ -3,7 +3,8 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Sum, Q
+from django.db.models import Case, When, Sum, Q
+from django.db.models.deletion import ProtectedError
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 import json
@@ -12,6 +13,8 @@ from .models import CustomUser, Role
 from .decorators import role_required
 from books.models import Book, BookCopy
 from circulation.models import Loan, Fine, Reservation
+from circulation.reservations import refresh_reservations
+from circulation.services import CirculationService
 from django.db.models import Count
 from django.db.models.functions import TruncMonth
 from datetime import timedelta
@@ -169,7 +172,16 @@ def reader_dashboard(request):
 
     active_loans = Loan.objects.filter(user=user, status='Active').select_related('copy__book')
     overdue_loans = active_loans.filter(due_date__lt=timezone.now().date())
-    reservations = Reservation.objects.filter(user=user, status='Pending').select_related('book')
+    active_reservations = user.reservations.filter(status__in=Reservation.ACTIVE_STATUSES)
+    refresh_reservations(active_reservations.values("book_id"))
+    reservations = user.reservations.filter(book__deleted_at__isnull=True).select_related('book').order_by(
+        Case(
+            When(status=Reservation.Status.READY, then=0),
+            When(status=Reservation.Status.PENDING, then=1),
+            default=2,
+        ),
+        "-pk",
+    )
 
 
 
@@ -200,7 +212,8 @@ def reader_dashboard(request):
     context = {
         'active_loans': active_loans,
         'overdue_count': overdue_loans.count(),
-        'reservation_count': reservations.count(),
+        'reservation_count': active_reservations.count(),
+        'borrow_days': CirculationService.MAX_BORROW_DAYS,
         'total_fines': user.total_fines,
         'reservations': reservations,
         'chart_labels': chart_labels,
@@ -221,6 +234,7 @@ def staff_dashboard(request):
     from django.db.models.functions import TruncMonth
     from datetime import timedelta
 
+    refresh_reservations()
     today = timezone.now().date()
 
     # Statistics
@@ -232,7 +246,7 @@ def staff_dashboard(request):
     books_returned_today = Loan.objects.filter(return_date=today).count()
     overdue_books = Loan.objects.filter(status='Active', due_date__lt=today).count()
     pending_fine = Fine.objects.filter(status__in=['Unpaid', 'Partially Paid']).aggregate(total=Sum('amount'))['total'] or 0
-    pending_reservations = Reservation.objects.filter(status='Pending').count()
+    pending_reservations = Reservation.objects.filter(status__in=Reservation.ACTIVE_STATUSES).count()
     recent_loans = Loan.objects.select_related('user', 'copy__book').order_by('-loan_date')[:10]
 
     # Chart Data
@@ -334,7 +348,11 @@ def delete_reader(request, user_id):
     reader = get_object_or_404(CustomUser, id=user_id, role__role_name='Reader')
     if request.method == 'POST':
         username = reader.username
-        reader.delete()
+        try:
+            reader.delete()
+        except ProtectedError:
+            messages.error(request, "该读者有预约记录，无法删除。可以在读者编辑页停用账号。")
+            return redirect('reader_list')
         messages.success(request, f"Reader '{username}' deleted successfully!")
         return redirect('reader_list')
     return render(request, 'users/delete_reader.html', {'reader': reader})

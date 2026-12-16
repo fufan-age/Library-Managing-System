@@ -1,4 +1,7 @@
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+from circulation.reservations import reconcile_queue
 
 from .models import BookCopy
 
@@ -24,6 +27,8 @@ def add_missing_copies(book, desired_count):
                 copies.append(BookCopy(book=book, barcode=barcode, status="Available"))
             suffix += 1
         BookCopy.objects.bulk_create(copies)
+    if copies:
+        reconcile_queue(book, timezone.now())
     sync_copy_counts(book)
     return missing
 
@@ -35,7 +40,8 @@ def adjust_copies(book, action, quantity):
             raise ValidationError(f"单本图书最多管理 {MAX_COPIES_PER_BOOK} 册馆藏副本。")
         return add_missing_copies(book, target)
 
-    eligible = book.copies.filter(status="Available", loan__isnull=True)
+    reconcile_queue(book, timezone.now())
+    eligible = book.copies.filter(status="Available", loan__isnull=True, reservations__isnull=True)
     copy_ids = list(eligible.order_by("-pk").values_list("pk", flat=True)[:quantity])
     if len(copy_ids) < quantity:
         raise ValidationError(f"只有 {len(copy_ids)} 册在馆且没有借阅历史的副本可以下架。")

@@ -135,6 +135,8 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        # Acquire the SQLite write lock before reading data in an atomic mutation.
+        "OPTIONS": {"transaction_mode": "IMMEDIATE"},
     }
 }
 

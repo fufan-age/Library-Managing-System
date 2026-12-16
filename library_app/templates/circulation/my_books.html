@@ -30,7 +30,8 @@
 
     <div class="container mt-4">
 
-        <h1 class="mb-4">我的借阅</h1>
+        <h1 class="mb-2">我的借阅</h1>
+        <p class="text-secondary mb-4">默认借阅期限 {{ borrow_days }} 天，自借出之日起计算。每本书的应还日期见下表。</p>
 
         {% if messages %} {% for message in messages %}
         <div class="alert alert-{{ message.tags }} alert-dismissible" role="status">

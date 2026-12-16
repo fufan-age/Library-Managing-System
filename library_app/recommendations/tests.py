@@ -288,7 +288,10 @@ class RecommendationTests(TestCase):
     def test_recommendation_uses_only_reader_owned_borrowing_categories(self):
         past_copy = BookCopy.objects.create(book=self.book, barcode="TEST-OLD", status="Issued")
         Loan.objects.create(user=self.reader, copy=past_copy, due_date=date.today() + timedelta(days=1))
-        Loan.objects.create(user=self.other_reader, copy=past_copy, due_date=date.today() + timedelta(days=1))
+        Loan.objects.create(
+            user=self.other_reader, copy=past_copy, due_date=date.today() - timedelta(days=1),
+            status="Returned", return_date=date.today() - timedelta(days=2),
+        )
         with patch.dict("os.environ", LOCAL_MODEL_ENV), patch("recommendations.assistant._open_local_request") as mocked:
             mocked.return_value.__enter__.return_value.read.return_value = json.dumps(
                 {"choices": [{"message": {"content": json.dumps({

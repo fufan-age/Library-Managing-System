@@ -1,0 +1,25 @@
+<div class="mb-2">
+    <strong>{{ reservation.get_status_display }}</strong>
+    {% if reservation.status == 'Ready' %}
+        <div class="text-secondary small">领取截止 {{ reservation.pickup_deadline|date:"Y-m-d H:i" }}</div>
+        <div class="text-secondary small">借阅期限 {{ borrow_days }} 天，自领取借出之日起计算。</div>
+    {% elif reservation.status == 'Pending' %}
+        <div class="text-secondary small">已预约，等待到书 · 排队有效至 {{ reservation.expiry_date|date:"Y-m-d" }}</div>
+    {% else %}
+        <div class="text-secondary small">预约日期 {{ reservation.reservation_date|date:"Y-m-d" }}</div>
+    {% endif %}
+</div>
+{% if reservation.status == 'Pending' or reservation.status == 'Ready' %}
+<div class="d-flex flex-wrap gap-2">
+    {% if reservation.status == 'Ready' %}
+        <form method="post" action="{% url 'circulation:claim_reservation' reservation.id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">借阅已保留副本</button>
+        </form>
+    {% endif %}
+    <form method="post" action="{% url 'circulation:cancel_reservation' reservation.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger btn-sm">取消预约</button>
+    </form>
+</div>
+{% endif %}
