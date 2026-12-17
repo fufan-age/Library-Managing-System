@@ -1,6 +1,4 @@
-import json
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -14,7 +12,6 @@ from .services import (
     check_in,
     finish_reservation,
     process_expired_reservations,
-    recommend_seats,
     reserve_seat,
     return_from_temporary_leave,
     start_temporary_leave,
@@ -144,48 +141,6 @@ class SeatReservationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "图书馆座位数据")
 
-    @patch.dict("os.environ", {"AI_BASE_URL": "", "AI_API_KEY": "", "AI_MODEL": ""})
-    @patch("seats.services.call_qwen3")
-    def test_local_seat_page(self, model):
-        model.return_value = {"seat_ids": [self.seat.id, 999999]}
-        self.client.force_login(self.reader)
-        url = reverse("seats:ai_recommend")
-        data = {"preference": "靠窗，安静"}
-        self.assertContains(self.client.post(url, data), "单独同意")
-        model.assert_not_called()
-        session = self.client.session
-        session["ai_data_sharing_accepted"] = True
-        session.save()
-        response = self.client.post(url, data)
-        model.assert_called_once()
-        self.assertContains(response, "AI 推荐")
-        self.assertContains(response, "无法确认安静程度")
-        self.assertContains(response, "1F-A01")
-
-    @patch("seats.services._request_seats", side_effect=TimeoutError)
-    def test_offline_matching(self, model):
-        Seat.objects.create(floor="1F", code="B02")
-        result = recommend_seats(self.reader, "一楼靠窗，有插座")
-        self.assertEqual([item["seat"] for item in result], [self.seat])
-        self.assertIn("按座位资料筛选", result[0]["source"])
-        self.assertEqual(recommend_seats(self.reader, "二楼"), [])
-
-    def test_taken_during_inference(self):
-        def respond(*args):
-            reserve_seat(self.reader, self.seat.id)
-            return {"seat_ids": [self.seat.id]}
-        with patch("seats.services._request_seats", side_effect=respond):
-            self.assertEqual(recommend_seats(self.reader, "靠窗"), [])
-
-    def test_ai_recommendation_filters_unknown_seat_ids(self):
-        payload = {"choices": [{"message": {"content": json.dumps({"seat_ids": [self.seat.id, 999999], "reason": "靠窗"})}}]}
-        with patch("seats.services.urlopen") as mock_urlopen:
-            mock_urlopen.return_value.__enter__.return_value.read.return_value = json.dumps(payload).encode("utf-8")
-            with patch.dict("os.environ", {"AI_BASE_URL": "https://ai.example.test", "AI_API_KEY": "test", "AI_MODEL": "test"}):
-                result = recommend_seats(self.reader, "靠窗")
-
-        self.assertEqual([item["seat"] for item in result], [self.seat])
-
     def test_seat_map_refresh_endpoint_returns_live_state(self):
         self.client.force_login(self.reader)
 
@@ -197,9 +152,7 @@ class SeatReservationTests(TestCase):
     def test_reader_pages_render(self):
         self.client.force_login(self.reader)
 
-        for name in ("seats:seat_map", "seats:check_in", "seats:activity", "seats:ai_recommend"):
+        for name in ("seats:seat_map", "seats:check_in", "seats:activity"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
-                if name == "seats:ai_recommend":
-                    self.assertContains(response, "请退出后登录并单独同意 AI 数据共享")

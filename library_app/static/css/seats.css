@@ -69,7 +69,6 @@ body {
 .floor-section,
 .checkin-layout,
 .activity-layout,
-.recommendation-panel,
 .dashboard-panel,
 .current-seat-panel,
 .history-panel {
@@ -133,16 +132,6 @@ body {
 .credit-panel p { margin: 7px 0; color: #5b626d; font-size: 13px; line-height: 1.6; }
 .credit-panel small { margin-top: 10px; color: var(--seat-red); }
 
-.recommendation-panel { padding: 22px; }
-.recommend-form label { display: block; margin-bottom: 8px; font-weight: 600; }
-.recommend-input { display: flex; gap: 10px; max-width: 700px; }
-.recommend-input .form-control { min-height: 44px; }
-.recommend-list { margin-top: 14px; border-top: 1px solid var(--seat-line); }
-.recommend-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--seat-line); }
-.recommend-row > div { display: grid; gap: 4px; }
-.recommend-row > div span,.recommend-row p { margin: 0; color: var(--seat-muted); font-size: 13px; }
-.recommend-row form { margin: 0; }
-
 .metric-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
 .metric { display: grid; gap: 9px; min-height: 102px; padding: 17px; background: #fff; border: 1px solid var(--seat-line); border-radius: 5px; }
 .metric span { color: var(--seat-muted); font-size: 13px; }
@@ -168,8 +157,4 @@ body {
     .checkin-rules { border-left: 0; border-top: 1px solid var(--seat-line); }
     .credit-panel { order: -1; }
     .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .recommend-row { grid-template-columns: 1fr auto; gap: 8px; }
-    .recommend-row p { grid-column: 1 / -1; grid-row: 2; }
-    .recommend-row form { grid-column: 2; grid-row: 1; }
-    .recommend-input { align-items: stretch; flex-direction: column; }
 }

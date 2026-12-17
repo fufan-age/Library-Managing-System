@@ -16,7 +16,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-打开 `http://127.0.0.1:8000/`。读者账号通过注册页面创建，管理员账号通过 `createsuperuser` 创建。管理员登录后从工作台进入“Manage Books”，可单本新增或批量导入 CSV。首次演示可运行 `python manage.py load_demo_catalog` 创建虚构样例图书，也可运行 `python manage.py seed_demo_seats` 创建虚构演示座位。图书问答和图书推荐使用本地 Ollama/Qwen3，配置方法见 [部署与使用说明](docs/部署与使用说明.md)。AI 找座默认共用本机模型，可单独配置服务。模型服务离线时，图书目录和借阅仍可使用。书目详情页提供五星评分和读者帖子，帖子规则见 [读者帖子说明](docs/读者帖子说明.md)。
+打开 `http://127.0.0.1:8000/`。读者账号通过注册页面创建，管理员账号通过 `createsuperuser` 创建。管理员登录后从工作台进入“Manage Books”，可单本新增或批量导入 CSV。首次演示可运行 `python manage.py load_demo_catalog` 创建虚构样例图书，也可运行 `python manage.py seed_demo_seats` 创建虚构演示座位。图书问答和图书推荐使用本地 Ollama/Qwen3，配置方法见 [部署与使用说明](docs/部署与使用说明.md)。模型服务离线时，图书目录和借阅仍可使用。书目详情页提供五星评分和读者帖子，帖子规则见 [读者帖子说明](docs/读者帖子说明.md)。
 
 A full-featured library management web application built with **Django**. It supports three
 roles — **Admin**, **Librarian**, and **Reader** — and covers the whole lifecycle of running a
@@ -316,7 +316,6 @@ values should ever be hardcoded into `settings.py` or committed to git.
 | `QWEN3_BASE_URL` | Local Ollama OpenAI-compatible endpoint used for book chat and recommendations | `http://127.0.0.1:11434/v1` |
 | `QWEN3_MODEL` | Installed local Qwen3 model tag | `qwen3:4b` |
 | `QWEN3_TIMEOUT` | Maximum local model request time in seconds, from 1 to 180 | `60` |
-| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` | Optional separate AI seat-recommendation service. Incomplete settings use local Ollama. | Set only when intentionally configuring that feature |
 
 By default the email backend is the **console backend**, so you don't need real email
 credentials at all to run and demo the project — notification emails simply print to your

@@ -21,7 +21,6 @@ from .services import (
     check_in,
     finish_reservation,
     process_expired_reservations,
-    recommend_seats,
     reserve_seat,
     return_from_temporary_leave,
     start_temporary_leave,
@@ -190,30 +189,6 @@ def activity(request):
         request,
         "seats/activity.html",
         {"reservation": reservation, "account": account, "events": events},
-    )
-
-
-@login_required
-@role_required("Reader")
-def ai_recommend(request):
-    process_expired_reservations()
-    preference = ""
-    recommendations = None
-    error = ""
-    if not request.session.get("ai_data_sharing_accepted"):
-        error = "AI 找座会将座位偏好发送到已配置的 AI 服务。请退出后登录并单独同意 AI 数据共享。"
-    elif request.method == "POST":
-        preference = request.POST.get("preference", "").strip()
-        if not preference or len(preference) > 200:
-            error = "请填写 1 至 200 字的座位偏好。"
-        else:
-            recommendations = recommend_seats(request.user, preference)
-            if not recommendations:
-                error = "暂无符合条件的空座，请调整偏好或稍后再试。"
-    return render(
-        request,
-        "seats/ai_recommend.html",
-        {"preference": preference, "recommendations": recommendations, "error": error},
     )
 
 

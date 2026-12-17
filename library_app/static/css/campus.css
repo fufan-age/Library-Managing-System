@@ -171,7 +171,33 @@ main, .seat-main, .community-page-main { padding-bottom: 44px; }
 .pagination .page-link { margin: 0 2px; color: var(--campus-green); border-color: var(--campus-line); }
 .pagination .page-item.active .page-link { color: #fff; background: var(--campus-green); border-color: var(--campus-green); }
 
-.custom-toast { border: 1px solid var(--campus-line); border-left-width: 4px; border-radius: 3px !important; box-shadow: 0 4px 16px rgba(31, 54, 45, .12); }
+.custom-toast {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1090;
+    min-width: min(360px, calc(100vw - 2rem));
+    max-width: min(460px, calc(100vw - 2rem));
+    padding: .8rem 1rem;
+    color: var(--campus-ink);
+    background: var(--campus-white);
+    border: 1px solid var(--campus-line);
+    border-left-width: 4px;
+    border-radius: 3px !important;
+    box-shadow: 0 4px 16px rgba(31, 54, 45, .18);
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+}
+.custom-toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.toast-content { display: flex; align-items: flex-start; gap: .65rem; }
+.toast-icon { flex: 0 0 auto; line-height: 1.6; }
+.toast-message { color: inherit; line-height: 1.6; }
+.toast-success { border-left-color: #39734d; }
+.toast-error { border-left-color: #a3433e; }
+.toast-warning { border-left-color: #94712e; }
+.toast-info { border-left-color: #537895; }
 .fade-in, .stat-card, .badge-pulse { animation: none !important; }
 .navbar-brand:hover, .card-custom:hover, .btn-custom:hover { transform: none !important; }
 

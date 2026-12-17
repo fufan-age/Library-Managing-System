@@ -248,6 +248,18 @@
     border-color: var(--campus-line);
 }
 
+[data-color-theme="dark"] .custom-toast {
+    color: var(--campus-ink);
+    background: var(--theme-popup);
+    border-color: var(--campus-line);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+}
+
+[data-color-theme="dark"] .toast-success { border-left-color: #8fcea0; }
+[data-color-theme="dark"] .toast-error { border-left-color: #ff9f9f; }
+[data-color-theme="dark"] .toast-warning { border-left-color: #efcf93; }
+[data-color-theme="dark"] .toast-info { border-left-color: #9dc8ea; }
+
 [data-color-theme="dark"] .dropdown-menu {
     --bs-dropdown-divider-bg: var(--campus-line);
     --bs-dropdown-link-color: var(--campus-ink);
