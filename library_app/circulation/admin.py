@@ -1,5 +1,17 @@
 from django.contrib import admin
-from .models import Loan, Reservation, Fine
+from .models import Fine, LibraryPolicy, Loan, Reservation
+
+
+@admin.register(LibraryPolicy)
+class LibraryPolicyAdmin(admin.ModelAdmin):
+    list_display = ("default_loan_days",)
+    fields = ("default_loan_days",)
+
+    def has_add_permission(self, request):
+        return not LibraryPolicy.objects.filter(pk=1).exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 @admin.register(Loan)
 class LoanAdmin(admin.ModelAdmin):

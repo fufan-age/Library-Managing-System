@@ -12,9 +12,10 @@ from .forms import CustomUserCreationForm, CustomLoginForm
 from .models import CustomUser, Role
 from .decorators import role_required
 from books.models import Book, BookCopy
-from circulation.models import Loan, Fine, Reservation
+from circulation.models import LibraryPolicy, Loan, Fine, Reservation
 from circulation.reservations import refresh_reservations
 from circulation.services import CirculationService
+from circulation.forms import LibraryPolicyForm
 from django.db.models import Count
 from django.db.models.functions import TruncMonth
 from datetime import timedelta
@@ -213,7 +214,7 @@ def reader_dashboard(request):
         'active_loans': active_loans,
         'overdue_count': overdue_loans.count(),
         'reservation_count': active_reservations.count(),
-        'borrow_days': CirculationService.MAX_BORROW_DAYS,
+        'borrow_days': LibraryPolicy.get_solo().default_loan_days,
         'total_fines': user.total_fines,
         'reservations': reservations,
         'chart_labels': chart_labels,
@@ -291,6 +292,24 @@ def staff_dashboard(request):
         'top_book_data': json.dumps(top_book_data),
     }
     return render(request, 'users/staff_dashboard.html', context)
+
+
+@login_required
+@role_required('Admin')
+def loan_policy(request):
+    policy = LibraryPolicy.get_solo()
+    if request.method == 'POST':
+        form = LibraryPolicyForm(request.POST, instance=policy)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"默认借阅期限已更新为 {policy.default_loan_days} 天。此设置适用于之后新办理的借阅。")
+            return redirect('loan_policy')
+    else:
+        form = LibraryPolicyForm(instance=policy)
+    return render(request, 'users/loan_policy.html', {
+        'form': form,
+        'policy': policy,
+    })
 
 
 # ==================== PHASE 5: READER MANAGEMENT ====================

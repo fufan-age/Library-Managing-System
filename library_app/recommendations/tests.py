@@ -83,11 +83,73 @@ class RecommendationTests(TestCase):
             "book_id": self.book.pk,
             "title": self.book.title,
             "reason": "与你的兴趣相关。",
+            "shelf_location": "A-12",
+            "available_copies": 1,
         }])
         body = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
         self.assertEqual(mocked.call_args.args[0].full_url, "http://127.0.0.1:11434/v1/chat/completions")
         self.assertIn(self.book.title, body["messages"][1]["content"])
         self.assertNotIn(self.reader.email, body["messages"][1]["content"])
+
+    def test_recommendation_location_and_available_count_come_from_database(self):
+        BookCopy.objects.create(book=self.book, barcode="TEST-002", status="Issued")
+        self.book.available_copies = 99
+        self.book.save(update_fields=["available_copies"])
+        with patch.dict("os.environ", LOCAL_MODEL_ENV), patch("recommendations.assistant._open_local_request") as mocked:
+            mocked.return_value.__enter__.return_value.read.return_value = json.dumps(
+                {"choices": [{"message": {"content": json.dumps({
+                    "recommendations": [{"book_id": self.book.pk, "reason": "与你的兴趣相关。"}]
+                }, ensure_ascii=False)}}]}
+            ).encode("utf-8")
+            result = recommend_books(self.reader, "科幻")
+
+        self.assertEqual(result["items"][0]["shelf_location"], "A-12")
+        self.assertEqual(result["items"][0]["available_copies"], 1)
+
+    def test_recommendation_shows_when_shelf_location_is_missing(self):
+        self.book.shelf_location = ""
+        self.book.save(update_fields=["shelf_location"])
+        with patch.dict("os.environ", LOCAL_MODEL_ENV), patch("recommendations.assistant._open_local_request") as mocked:
+            mocked.return_value.__enter__.return_value.read.return_value = json.dumps(
+                {"choices": [{"message": {"content": json.dumps({
+                    "recommendations": [{"book_id": self.book.pk, "reason": "与你的兴趣相关。"}]
+                }, ensure_ascii=False)}}]}
+            ).encode("utf-8")
+            result = recommend_books(self.reader, "科幻")
+
+        self.assertEqual(result["items"][0]["shelf_location"], "系统没有录入书架位置。")
+
+    def test_current_preference_limits_candidates_before_model_ranking(self):
+        adventure = Category.objects.create(category_name="冒险")
+        related_book = Book.objects.create(
+            title="盗墓笔记",
+            isbn="9780000000099",
+            category=adventure,
+            total_copies=1,
+            available_copies=1,
+            shelf_location="B-08",
+        )
+        BookCopy.objects.create(book=related_book, barcode="TOMB-001", status="Available")
+        with patch.dict("os.environ", LOCAL_MODEL_ENV), patch("recommendations.assistant._open_local_request") as mocked:
+            mocked.return_value.__enter__.return_value.read.return_value = json.dumps(
+                {"choices": [{"message": {"content": json.dumps({
+                    "recommendations": [{"book_id": related_book.pk, "reason": "符合你这次的题材偏好。"}]
+                }, ensure_ascii=False)}}]}
+            ).encode("utf-8")
+            result = recommend_books(self.reader, "我想看盗墓")
+
+        self.assertEqual([item["title"] for item in result["items"]], ["盗墓笔记"])
+        request_data = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
+        candidates = json.loads(request_data["messages"][1]["content"])["available_catalog_from_database"]
+        self.assertEqual([book["title"] for book in candidates], ["盗墓笔记"])
+
+    def test_unmatched_preference_does_not_ask_model_to_recommend_unrelated_books(self):
+        with patch("recommendations.assistant._open_local_request") as mocked:
+            result = recommend_books(self.reader, "不存在的特殊题材")
+
+        self.assertEqual(result["items"], [])
+        self.assertIn("没有检索到与这次偏好相关", result["message"])
+        mocked.assert_not_called()
 
     def test_recommendation_with_no_relevant_catalog_results_is_reported_honestly(self):
         with patch.dict("os.environ", LOCAL_MODEL_ENV), patch("recommendations.assistant._open_local_request") as mocked:

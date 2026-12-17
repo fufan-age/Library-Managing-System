@@ -4,6 +4,41 @@ from django.db import models
 from django.db import models
 from django.utils import timezone
 from datetime import timedelta
+from django.core.validators import MinValueValidator
+
+
+class LibraryPolicy(models.Model):
+    default_loan_days = models.PositiveIntegerField(
+        "默认借阅期限（天）",
+        default=14,
+        validators=[MinValueValidator(1)],
+        help_text="管理员可修改的期限，适用于之后新办理的借阅。",
+    )
+
+    class Meta:
+        verbose_name = "图书馆借阅规则"
+        verbose_name_plural = "图书馆借阅规则"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(default_loan_days__gte=1),
+                name="library_loan_days_at_least_one",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("图书馆借阅规则不能删除。")
+
+    @classmethod
+    def get_solo(cls):
+        policy, _ = cls.objects.get_or_create(pk=1, defaults={"default_loan_days": 14})
+        return policy
+
+    def __str__(self):
+        return f"默认借阅期限 {self.default_loan_days} 天"
 
 class Loan(models.Model):
     user = models.ForeignKey('users.CustomUser', on_delete=models.CASCADE, related_name='loans')
@@ -39,7 +74,8 @@ class Loan(models.Model):
             # NOTE: self.loan_date is only populated by auto_now_add once
             # super().save() actually runs, so it's still None here on a
             # brand-new loan. Use "today" directly instead.
-            self.due_date = timezone.now().date() + timedelta(days=14)
+            loan_days = LibraryPolicy.get_solo().default_loan_days
+            self.due_date = timezone.now().date() + timedelta(days=loan_days)
         super().save(*args, **kwargs)
 
 class Reservation(models.Model):

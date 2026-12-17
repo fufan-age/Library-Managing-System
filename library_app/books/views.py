@@ -12,7 +12,7 @@ from django.utils import timezone
 from users.decorators import role_required
 from community.models import CommunityPost
 from .models import CATEGORY_NAME_MAX_LENGTH, Book, Author, Category, Publisher, BookCopy, DigitalResource, BookReview
-from circulation.models import Reservation
+from circulation.models import LibraryPolicy, Reservation
 from circulation.reservations import refresh_reservations
 from circulation.services import CirculationService
 from django.core.paginator import Paginator
@@ -79,7 +79,7 @@ def book_detail(request, book_id):
     context = {
         'book': book,
         'available_copies': available_copies,
-        'borrow_days': CirculationService.MAX_BORROW_DAYS,
+        'borrow_days': LibraryPolicy.get_solo().default_loan_days,
         'my_review': my_review,
         'reviews': reviews,
         'related_books': related_books,

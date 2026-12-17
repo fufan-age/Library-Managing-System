@@ -1,0 +1,52 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>借阅期限设置 · 图书馆</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/campus.css' %}">
+    {% include 'includes/site_theme.html' %}
+    <link rel="stylesheet" href="{% static 'css/loan-policy.css' %}?v=5">
+</head>
+<body>
+{% include 'users/staff_return_link.html' %}
+<main class="container py-4" style="max-width:850px">
+    <header class="loan-policy-heading d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+        <div>
+            <h1 class="h3">借阅期限设置</h1>
+            <p class="text-secondary mb-0">修改后应用于之后新借出的图书，已有借阅的应还日期不变。</p>
+        </div>
+        <a class="btn btn-outline-primary" href="{% url 'books:manage_books' %}">返回图书目录</a>
+    </header>
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} mb-3" role="status">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+    <section class="bg-white border rounded p-4 mb-3" aria-labelledby="loan-policy-current">
+        <div class="mb-4">
+            <h2 class="h5 mb-2" id="loan-policy-current">当前默认借阅期限</h2>
+            <p class="mb-1"><strong>{{ policy.default_loan_days }} 天</strong></p>
+            <p class="small text-secondary mb-0">预约到书后的 24 小时领取时间不受此设置影响。</p>
+        </div>
+        <div class="border-top pt-4">
+            <h2 class="h5 mb-3">更新借阅期限</h2>
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="id_default_loan_days">新的借阅期限（天）</label>
+                    {{ form.default_loan_days }}
+                    {% if form.default_loan_days.errors %}
+                    <div class="text-danger small mt-1" role="alert">{{ form.default_loan_days.errors|join:' ' }}</div>
+                    {% endif %}
+                    <div class="form-text">输入正整数。应还日期从实际借出当天起计算。</div>
+                </div>
+                <button type="submit" class="btn btn-primary">保存借阅期限</button>
+            </form>
+        </div>
+    </section>
+</main>
+</body>
+</html>

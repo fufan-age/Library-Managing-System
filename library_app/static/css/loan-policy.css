@@ -1,0 +1,171 @@
+main.loan-policy-page,
+body > main.container.py-5 {
+    box-sizing: border-box;
+    width: min(850px, calc(100% - 32px));
+    max-width: 850px;
+    margin: 32px auto 72px !important;
+}
+
+.loan-policy-heading {
+    margin: 0 0 20px;
+    text-align: left;
+}
+
+.loan-policy-heading h1 {
+    margin: 0 0 8px;
+    font-size: clamp(1.55rem, 2.4vw, 2rem);
+}
+
+.loan-policy-heading > div > p {
+    margin: 0;
+    color: var(--campus-muted);
+}
+
+.loan-policy-back {
+    flex: 0 0 auto;
+}
+
+.loan-policy-card {
+    box-sizing: border-box;
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--campus-line);
+    border-radius: 3px !important;
+    background: var(--campus-white);
+    box-shadow: none;
+    padding: 26px 30px;
+}
+
+.loan-policy-current {
+    padding: 0 0 20px;
+    border-bottom: 1px solid var(--campus-line);
+}
+
+.loan-policy-current > span {
+    color: var(--campus-muted);
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.loan-policy-current > p {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 4px;
+    color: var(--campus-ink);
+}
+
+.loan-policy-current > p strong {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.loan-policy-current > p span {
+    color: var(--campus-muted);
+    font-weight: 600;
+}
+
+.loan-policy-current small,
+.loan-policy-field small {
+    display: block;
+    color: var(--campus-muted);
+    font-size: .875rem;
+}
+
+.loan-policy-form-panel {
+    padding: 20px 0 0;
+}
+
+.loan-policy-form-panel h2 {
+    margin: 0 0 20px;
+    font-size: 1.1rem;
+}
+
+.loan-policy-field > label {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--campus-ink);
+    font-weight: 600;
+}
+
+.loan-policy-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.loan-policy-input {
+    display: flex;
+    align-items: center;
+    max-width: 360px;
+    flex: 1 1 360px;
+    margin: 0;
+}
+
+.loan-policy-input .form-control {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 5px 0 0 5px !important;
+    font-size: 1.1rem;
+}
+
+.loan-policy-input > span {
+    display: grid;
+    min-height: 48px;
+    min-width: 58px;
+    place-items: center;
+    color: var(--campus-muted);
+    background: var(--campus-paper);
+    border: 1px solid var(--campus-line);
+    border-left: 0;
+    border-radius: 0 5px 5px 0;
+}
+
+.loan-policy-error {
+    margin: 7px 0;
+    color: #a3433e;
+    font-size: .9rem;
+}
+
+.loan-policy-save {
+    min-height: 48px;
+    flex: 0 0 auto;
+    padding: 9px 19px;
+    white-space: nowrap;
+}
+
+.loan-policy-alert {
+    margin-bottom: 16px;
+}
+
+:root[data-color-theme="dark"] .loan-policy-current {
+    border-color: var(--campus-line);
+}
+
+:root[data-color-theme="dark"] .loan-policy-input > span {
+    color: var(--campus-muted);
+    background: var(--theme-hover);
+    border-color: var(--theme-outline);
+}
+
+@media (max-width: 520px) {
+    .loan-policy-card {
+        padding: 20px;
+    }
+
+    .loan-policy-controls {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .loan-policy-input {
+        max-width: none;
+        flex-basis: auto;
+    }
+
+    .loan-policy-save {
+        width: 100%;
+    }
+}

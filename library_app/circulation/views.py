@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from books.models import Book, BookCopy
-from .models import Loan, Reservation, Fine
+from .models import Loan, LibraryPolicy, Reservation, Fine
 from .services import CirculationService
 from users.decorators import role_required
 from django.http import JsonResponse
@@ -119,7 +119,7 @@ def my_books(request):
     loans = Loan.objects.filter(user=request.user).select_related('copy__book').order_by('-loan_date')
     return render(request, 'circulation/my_books.html', {
         'loans': loans,
-        'borrow_days': CirculationService.MAX_BORROW_DAYS,
+        'borrow_days': LibraryPolicy.get_solo().default_loan_days,
     })
 
 

@@ -10,13 +10,12 @@ from books.models import Book
 from users.models import CustomUser
 from users.notifications import create_notification
 
-from .models import Fine, Loan, Reservation
+from .models import Fine, LibraryPolicy, Loan, Reservation
 from .reservations import WAITING_DAYS, reconcile_queue, release_hold
 
 
 class CirculationService:
     FINE_PER_DAY = Decimal('5.00')
-    MAX_BORROW_DAYS = 14
     MAX_RENEW_DAYS = 7
     MAX_RENEWS = 2
 
@@ -56,7 +55,8 @@ class CirculationService:
         if active_loans >= user.borrowing_limit:
             raise ValidationError(f"你已达到借阅上限（{user.borrowing_limit} 册）。")
 
-        due_date = timezone.localdate(now) + timedelta(days=CirculationService.MAX_BORROW_DAYS)
+        loan_days = LibraryPolicy.get_solo().default_loan_days
+        due_date = timezone.localdate(now) + timedelta(days=loan_days)
         loan = Loan.objects.create(user=user, copy=copy, due_date=due_date, status="Active")
         copy.status = "Issued"
         copy.save(update_fields=["status"])

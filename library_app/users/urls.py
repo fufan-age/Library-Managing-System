@@ -15,6 +15,7 @@ urlpatterns = [
     path('readers/<int:user_id>/edit/', views.edit_reader, name='edit_reader'),
     path('readers/<int:user_id>/delete/', views.delete_reader, name='delete_reader'),
     path('staff-dashboard/', views.staff_dashboard, name='staff_dashboard'),
+    path('staff-dashboard/loan-policy/', views.loan_policy, name='loan_policy'),
 
 
     # ========== Password Reset ==========

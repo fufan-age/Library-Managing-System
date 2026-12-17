@@ -160,7 +160,7 @@ def _local_chat_url():
 
 def _model_timeout():
     try:
-        timeout = int(os.environ.get("QWEN3_TIMEOUT", "60"))
+        timeout = int(os.environ.get("QWEN3_TIMEOUT", "180"))
     except ValueError as exc:
         raise LibraryAssistantUnavailable("QWEN3_TIMEOUT 配置无效，请设置为 1 到 180 之间的秒数。") from exc
     if not 1 <= timeout <= 180:

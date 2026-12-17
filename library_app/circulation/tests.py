@@ -15,7 +15,7 @@ from django.utils import timezone
 from books.catalog_stock import adjust_copies
 from books.models import Author, Book, BookCopy, Category
 from users.models import CustomUser, Notification, Role
-from .models import Loan, Reservation
+from .models import LibraryPolicy, Loan, Reservation
 from .services import CirculationService
 
 
@@ -53,6 +53,7 @@ class CirculationServiceTests(TestCase):
         self.assertEqual(loan.due_date, timezone.localdate() + timedelta(days=14))
         self.assertEqual(self.copy.status, "Issued")
         self.assertEqual(self.book.available_copies, 0)
+
 
     def test_return_restores_copy_and_rejects_second_return(self):
         loan = CirculationService.borrow_book(self.reader, self.copy)
@@ -100,6 +101,75 @@ class CirculationServiceTests(TestCase):
 
         self.assertContains(page, "data-dismiss-alert")
         self.assertContains(page, "button.closest('.alert')?.remove()")
+
+
+class LibraryPolicyTests(TestCase):
+    def setUp(self):
+        self.admin = CustomUser.objects.create_superuser(
+            username="loan-policy-admin",
+            email="loan-policy-admin@example.test",
+            password="safe-test-password",
+        )
+        self.reader = CustomUser.objects.create_user(
+            username="loan-policy-reader",
+            email="loan-policy-reader@example.test",
+            password="safe-test-password",
+        )
+        self.book = Book.objects.create(title="借期规则测试", total_copies=2, available_copies=2)
+        self.copies = [
+            BookCopy.objects.create(book=self.book, barcode=f"POLICY-{index}")
+            for index in (1, 2)
+        ]
+
+    def test_admin_can_change_default_loan_days_for_future_loans(self):
+        old_loan = CirculationService.borrow_book(self.reader, self.copies[0])
+        old_due_date = old_loan.due_date
+
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("loan_policy"))
+        self.assertContains(page, "css/loan-policy.css")
+        self.assertContains(page, "loan-policy-heading")
+        self.assertContains(page, "返回管理主页")
+        response = self.client.post(reverse("loan_policy"), {"default_loan_days": "30"})
+
+        self.assertRedirects(response, reverse("loan_policy"))
+        self.assertEqual(LibraryPolicy.get_solo().default_loan_days, 30)
+        old_loan.refresh_from_db()
+        self.assertEqual(old_loan.due_date, old_due_date)
+        self.assertEqual(
+            self.client.get(reverse("books:book_detail", args=[self.book.pk])).context["borrow_days"],
+            30,
+        )
+        new_loan = CirculationService.borrow_book(self.reader, self.copies[1])
+        self.assertEqual(new_loan.due_date, timezone.localdate() + timedelta(days=30))
+
+    def test_only_admin_can_change_default_loan_days(self):
+        self.client.force_login(self.reader)
+        response = self.client.post(reverse("loan_policy"), {"default_loan_days": "30"})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(LibraryPolicy.get_solo().default_loan_days, 14)
+
+    def test_librarian_cannot_change_default_loan_days(self):
+        librarian = CustomUser.objects.create_user(
+            username="loan-policy-librarian",
+            email="loan-policy-librarian@example.test",
+            password="safe-test-password",
+            role=Role.objects.get(role_name="Librarian"),
+        )
+        self.client.force_login(librarian)
+        response = self.client.get(reverse("loan_policy"))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(LibraryPolicy.get_solo().default_loan_days, 14)
+
+    def test_invalid_loan_days_are_rejected(self):
+        self.client.force_login(self.admin)
+        for value in ("0", "-3", "not-a-number"):
+            with self.subTest(value=value):
+                response = self.client.post(reverse("loan_policy"), {"default_loan_days": value})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(LibraryPolicy.get_solo().default_loan_days, 14)
 
 
 class ReservationQueueTests(TestCase):
