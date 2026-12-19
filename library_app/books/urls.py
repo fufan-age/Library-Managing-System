@@ -15,8 +15,10 @@ urlpatterns = [
     path('manage/trash/<uuid:batch>/undo/', views.undo_book_deletion, name='undo_book_deletion'),
     path('add/', views.add_book, name='add_book'),
     path('import/', views.import_books, name='import_books'),
+    path('import/covers/', views.import_covers, name='import_covers'),
     path('import/template.csv', views.download_import_csv, name='download_import_csv'),
     path('<int:book_id>/edit/', views.edit_book, name='edit_book'),
+    path('<int:book_id>/cover/', views.cover_status, name='cover_status'),
     path('<int:book_id>/delete/', views.delete_book, name='delete_book'),
     path('<int:book_id>/copies/', views.manage_copies, name='manage_copies'),
     # Authors

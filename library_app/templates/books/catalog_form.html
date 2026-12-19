@@ -27,6 +27,9 @@
                     <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
                     {{ field }}
                     {% if field.help_text %}<div class="helptext mt-1">{{ field.help_text }}</div>{% endif %}
+                    {% if field.name == 'cover_image' and not is_create and book %}
+                    <div class="small mt-2">想查看当前封面？<a href="{% url 'books:cover_status' book.id %}" target="_blank" rel="noopener">在新页面查看这本书有没有封面</a></div>
+                    {% endif %}
                     {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
                 </div>
                 {% endfor %}

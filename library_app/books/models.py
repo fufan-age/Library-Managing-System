@@ -9,6 +9,7 @@ class Author(models.Model):
     author_name = models.CharField(max_length=150)
     biography = models.TextField(blank=True)
     country = models.CharField(max_length=100, blank=True)
+    portrait_image = models.ImageField(upload_to='author_portraits/', blank=True, null=True)
 
     def __str__(self):
         return self.author_name

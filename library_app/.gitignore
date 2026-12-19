@@ -3,7 +3,13 @@ __pycache__/
 *.py[cod]
 db.sqlite3
 .env
-media/
+media/*
+!media/book_covers/
+media/book_covers/*
+!media/book_covers/*.jpg
+!media/author_portraits/
+media/author_portraits/*
+!media/author_portraits/*.jpg
 staticfiles/
 .pytest_cache/
 /logs/db-before-category-limits-*.sqlite3

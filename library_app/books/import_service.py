@@ -26,6 +26,7 @@ HEADER_ALIASES = {
     "馆藏编号": "isbn",
     "书号": "isbn",
     "出版社": "publisher",
+    "出版社名称": "publisher",
     "类别": "category",
     "类型": "category",
     "分类": "category",

@@ -90,6 +90,38 @@ class CatalogImportForm(forms.Form):
         return uploaded
 
 
+class MultipleImageInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.ImageField):
+    widget = MultipleImageInput
+
+    def clean(self, data, initial=None):
+        files = data if isinstance(data, (list, tuple)) else [data]
+        cleaned = []
+        for uploaded in files:
+            if uploaded:
+                if uploaded.size > 10 * 1024 * 1024:
+                    raise ValidationError(f"图片 {uploaded.name} 不能超过 10 MB。")
+                cleaned.append(super().clean(uploaded, initial))
+        if not cleaned:
+            raise ValidationError("请至少选择一张图书封面。")
+        return cleaned
+
+
+class CoverImportForm(forms.Form):
+    files = MultipleImageField(
+        label="选择图书封面",
+        help_text="文件名必须是馆藏 ISBN，例如 9780441172719.jpg。可一次选择多张图片。",
+    )
+    replace_existing = forms.BooleanField(
+        label="覆盖已有封面",
+        required=False,
+        help_text="不勾选时，已有封面的书目会跳过。",
+    )
+
+
 class CopyAdjustmentForm(forms.Form):
     action = forms.ChoiceField(choices=(("add", "增加副本"), ("retire", "下架可借副本")))
     quantity = forms.IntegerField(min_value=1, max_value=500, label="数量")
@@ -103,8 +135,8 @@ class CopyAdjustmentForm(forms.Form):
 class AuthorForm(forms.ModelForm):
     class Meta:
         model = Author
-        fields = ("author_name", "biography", "country")
-        labels = {"author_name": "作者姓名", "biography": "简介", "country": "国家或地区"}
+        fields = ("author_name", "biography", "country", "portrait_image")
+        labels = {"author_name": "作者姓名", "biography": "简介", "country": "国家或地区", "portrait_image": "作者肖像"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

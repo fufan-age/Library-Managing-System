@@ -8,7 +8,7 @@
     <h1 class="h3 mb-3">{{ page_title }}</h1>
     {% if intro %}<p class="text-secondary">{{ intro }}</p>{% endif %}
     <section class="bg-white border rounded p-4">
-        <form method="post">
+        <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             {{ form.non_field_errors }}
             {% for field in form %}

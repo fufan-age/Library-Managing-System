@@ -25,7 +25,7 @@
             <label class="form-label" for="id_file">选择 CSV 文件</label>
             {{ form.file }}
             {% for error in form.file.errors %}<p class="text-danger small mt-1 mb-0" role="alert">{{ error }}</p>{% endfor %}
-            <p class="small text-secondary mt-2 mb-3">最多 500 行和 5 MB。支持 UTF-8、GB18030，以及“书名”或“作品名称”等常见表头。缺少 ISBN 或馆藏编号时自动生成编号，未填写册数时按 1 册处理。</p>
+            <p class="small text-secondary mt-2 mb-3">最多 500 行和 5 MB。支持 UTF-8、GB18030，以及“书名”或“作品名称”等常见表头。填写了出版社的行会创建或关联出版社；出版社为空或没有该列时，仍导入图书，不创建空出版社记录。缺少 ISBN 或馆藏编号时自动生成编号，未填写册数时按 1 册处理。</p>
             <div class="d-flex flex-wrap gap-2">
                 <button class="btn btn-primary" type="submit">校验并导入</button>
                 <a class="btn btn-outline-primary" href="{% url 'books:download_import_csv' %}">下载空白 CSV 模板</a>

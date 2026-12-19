@@ -135,6 +135,10 @@ main, .seat-main, .community-page-main { padding-bottom: 44px; }
     box-shadow: none !important;
 }
 .card-custom, .card-custom:hover { transform: none !important; transition: none !important; }
+.book-list-cover { display: grid; place-items: center; height: 220px; overflow: hidden; background: linear-gradient(145deg, var(--campus-white), var(--campus-paper)); border-bottom: 1px solid var(--campus-line); }
+.book-list-cover img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 14px 20px; }
+.book-list-cover span { display: grid; justify-items: center; gap: 8px; color: var(--campus-muted); font-size: .8rem; }
+.book-list-cover .bi { font-size: 2rem; opacity: .55; }
 .card-header { color: var(--campus-ink); background: #f1f3ef !important; border-bottom: 1px solid var(--campus-line) !important; }
 .card-body { color: var(--campus-ink); }
 .card-title { line-height: 1.4; }

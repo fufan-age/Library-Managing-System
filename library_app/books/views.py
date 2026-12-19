@@ -18,7 +18,7 @@ from circulation.services import CirculationService
 from django.core.paginator import Paginator
 from circulation.models import Loan
 from .catalog_stock import add_missing_copies, adjust_copies
-from .forms import AuthorForm, BookForm, BulkCategoryForm, CatalogImportForm, CategoryForm, CopyAdjustmentForm, PublisherForm
+from .forms import AuthorForm, BookForm, BulkCategoryForm, CatalogImportForm, CategoryForm, CopyAdjustmentForm, CoverImportForm, PublisherForm
 from .import_service import import_catalog_csv
 
 # ==================== READER SIDE ====================
@@ -234,6 +234,21 @@ def edit_book(request, book_id):
         'page_title': '编辑书目信息',
         'submit_label': '保存修改',
         'is_create': False,
+    })
+
+
+@login_required
+@role_required('Admin', 'Librarian')
+def cover_status(request, book_id):
+    book = get_object_or_404(Book.objects.select_related('author'), pk=book_id)
+    has_cover = bool(
+        book.cover_image
+        and book.cover_image.name
+        and book.cover_image.storage.exists(book.cover_image.name)
+    )
+    return render(request, 'books/cover_status.html', {
+        'book': book,
+        'has_cover': has_cover,
     })
 
 
@@ -482,9 +497,38 @@ def download_import_csv(request):
     return response
 
 
+@login_required
+@role_required('Admin', 'Librarian')
+def import_covers(request):
+    form = CoverImportForm(request.POST or None, request.FILES or None)
+    report = None
+    if request.method == 'POST' and form.is_valid():
+        report = {'updated': 0, 'skipped': 0, 'errors': []}
+        for uploaded in form.cleaned_data['files']:
+            stem = uploaded.name.rsplit('.', 1)[0].strip()
+            book = Book.objects.filter(isbn=stem).first()
+            if book is None:
+                report['skipped'] += 1
+                report['errors'].append(f"{uploaded.name}：找不到 ISBN 或馆藏编号为“{stem}”的书目。")
+                continue
+            if book.cover_image and not form.cleaned_data['replace_existing']:
+                report['skipped'] += 1
+                report['errors'].append(f"{uploaded.name}： 《{book.title}》已有封面，未覆盖。")
+                continue
+            extension = uploaded.name.rsplit('.', 1)[-1].lower()
+            target_name = f"book_covers/{stem}.{extension}"
+            if book.cover_image.storage.exists(target_name):
+                book.cover_image.storage.delete(target_name)
+            book.cover_image.save(f"{stem}.{extension}", uploaded, save=True)
+            report['updated'] += 1
+        if report['updated']:
+            messages.success(request, f"已为 {report['updated']} 本图书保存本地封面。")
+    return render(request, 'books/import_covers.html', {'form': form, 'report': report})
+
+
 # ==================== MANAGE AUTHORS ====================
 def _reference_form(request, form_class, instance, title, list_url, success_text):
-    form = form_class(request.POST or None, instance=instance)
+    form = form_class(request.POST or None, request.FILES or None, instance=instance)
     if request.method == 'POST' and form.is_valid():
         form.save()
         messages.success(request, success_text)
@@ -812,6 +856,7 @@ def live_search_books(request):
             'author': book.author.author_name if book.author else 'Unknown',
             'category': category.category_name if category else '未分类',
             'available': book.available_copies,
+            'cover_url': book.cover_image.url if book.cover_image else '',
             'url': f'/books/{book.id}/'
         })
 

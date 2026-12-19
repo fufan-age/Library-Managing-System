@@ -1,7 +1,11 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from circulation.services import CirculationService
 from circulation.models import Loan
@@ -49,6 +53,12 @@ class BookCatalogTests(TestCase):
         data.update(overrides)
         return data
 
+    @staticmethod
+    def image_upload(filename):
+        stream = BytesIO()
+        Image.new("RGB", (1, 1), "white").save(stream, format="PNG")
+        return SimpleUploadedFile(filename, stream.getvalue(), content_type="image/png")
+
     def test_admin_add_book_creates_persisted_copies(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("books:add_book"), self.catalog_post())
@@ -76,6 +86,51 @@ class BookCatalogTests(TestCase):
         self.client.force_login(self.reader)
         self.assertEqual(self.client.get(reverse("books:manage_books")).status_code, 403)
         self.assertEqual(self.client.get(reverse("books:import_books")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("books:import_covers")).status_code, 403)
+        book = Book.objects.create(title="权限测试书目", isbn="COVER-STATUS-001")
+        self.assertEqual(self.client.get(reverse("books:cover_status", args=[book.pk])).status_code, 403)
+
+    def test_cover_status_page_explains_when_book_has_no_cover(self):
+        book = Book.objects.create(title="暂无封面的书", isbn="NO-COVER-001")
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("books:cover_status", args=[book.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "当前没有封面")
+        self.assertContains(response, "尚未录入可用的封面图片")
+
+    def test_cover_status_page_displays_existing_cover(self):
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            book = Book.objects.create(title="已有封面的书", isbn="HAS-COVER-001")
+            upload = self.image_upload("HAS-COVER-001.png")
+            book.cover_image.save(upload.name, upload)
+            self.client.force_login(self.admin)
+
+            response = self.client.get(reverse("books:cover_status", args=[book.pk]))
+
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "已录入封面")
+            self.assertContains(response, book.cover_image.url)
+
+    def test_admin_can_import_local_cover_by_isbn(self):
+        book = Book.objects.create(title="待导入封面", isbn="COVER-001", author=self.author)
+        image = self.image_upload("COVER-001.png")
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("books:import_covers"), {"files": [image]})
+
+        self.assertEqual(response.status_code, 200)
+        book.refresh_from_db()
+        self.assertEqual(book.cover_image.name, "book_covers/COVER-001.png")
+        self.assertContains(response, "已保存 1 张")
+
+    def test_cover_import_reports_unknown_filename_without_writing(self):
+        image = self.image_upload("UNKNOWN.png")
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("books:import_covers"), {"files": [image]})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "找不到 ISBN 或馆藏编号")
 
     def test_admin_workflow_pages_expose_real_catalog_actions(self):
         self.client.force_login(self.admin)
@@ -566,6 +621,23 @@ class CatalogImportTests(TestCase):
         self.assertEqual(book.copies.count(), 1)
         self.assertTrue(Author.objects.filter(author_name="刘慈欣").exists())
         self.assertTrue(Publisher.objects.filter(publisher_name="重庆出版社").exists())
+
+    def test_publisher_is_imported_only_when_present(self):
+        content = (
+            "ISBN,书名,作者,出版社名称\n"
+            "WITH-PUBLISHER,有出版社,作者甲,出版社甲\n"
+            "WITHOUT-PUBLISHER,无出版社,作者乙,\n"
+        )
+
+        report = import_catalog_csv(self.upload(content))
+
+        with_publisher = Book.objects.get(isbn="WITH-PUBLISHER")
+        without_publisher = Book.objects.get(isbn="WITHOUT-PUBLISHER")
+        self.assertEqual(report.created, 2)
+        self.assertEqual(report.skipped, 0)
+        self.assertEqual(with_publisher.publisher.publisher_name, "出版社甲")
+        self.assertIsNone(without_publisher.publisher)
+        self.assertEqual(Publisher.objects.count(), 1)
 
     def test_uploading_chinese_csv_imports_through_admin_page(self):
         self.client.force_login(self.admin)

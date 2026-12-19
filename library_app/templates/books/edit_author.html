@@ -17,7 +17,7 @@
                 <div class="card shadow">
                     <div class="card-body p-4">
                         <h3 class="mb-4">Edit Author</h3>
-                        <form method="POST">
+                        <form method="POST" enctype="multipart/form-data">
                             {% csrf_token %}
                             <div class="mb-3">
                                 <label class="form-label">Author Name *</label>
@@ -30,6 +30,12 @@
                             <div class="mb-3">
                                 <label class="form-label">Biography</label>
                                 <textarea name="biography" class="form-control" rows="4">{{ author.biography }}</textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="id_portrait_image">作者肖像</label>
+                                {% if author.portrait_image %}<p class="small text-secondary">当前肖像 <img src="{{ author.portrait_image.url }}" alt="{{ author.author_name }}当前肖像" width="56" height="56" style="object-fit:cover;border-radius:50%;"></p>{% endif %}
+                                <input type="file" name="portrait_image" id="id_portrait_image" class="form-control" accept="image/*">
+                                <div class="form-text">请上传已核实来源且允许使用的真实肖像。</div>
                             </div>
                             <button type="submit" class="btn btn-primary w-100">Update Author</button>
                             <a href="{% url 'books:manage_authors' %}" class="btn btn-secondary w-100 mt-2">Cancel</a>

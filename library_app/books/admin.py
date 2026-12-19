@@ -7,7 +7,7 @@ from .models import Author, Publisher, Category, Book, BookCopy, DigitalResource
 
 @admin.register(Author)
 class AuthorAdmin(admin.ModelAdmin):
-    list_display = ('author_name', 'country')
+    list_display = ('author_name', 'country', 'portrait_image')
     search_fields = ('author_name', 'biography')
 
 @admin.register(Publisher)

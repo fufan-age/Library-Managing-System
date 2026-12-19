@@ -10,6 +10,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/community.css' %}">
+    <link rel="stylesheet" href="{% static 'css/book-detail.css' %}?v=1">
     <link rel="stylesheet" href="/static/css/campus.css">
     {% include 'includes/site_theme.html' %}
 </head>
@@ -55,19 +56,39 @@
             <div class="col-lg-8">
                 <div class="card card-custom">
                     <div class="card-body p-4">
-                        <div class="d-flex gap-3">
-                            {% if book.cover_image %}
-                            <img src="{{ book.cover_image.url }}" alt="{{ book.title }} cover" style="width: 110px; height: 150px; object-fit: cover; border-radius: 8px;">
-                            {% endif %}
-                            <div>
-                                <h2 class="mb-1">{{ book.title }}</h2>
-                                <p class="text-muted mb-2">
-                                    作者：<strong>{{ book.author.author_name|default:"暂无作者信息" }}</strong>
-                                </p>
-                                <p class="mb-0">
+                        <div class="book-detail-preview-hero">
+                            <div class="book-detail-preview-cover">
+                                {% if book.cover_image %}
+                                <img src="{{ book.cover_image.url }}" alt="《{{ book.title }}》封面">
+                                {% else %}
+                                <div class="book-detail-cover-empty" role="img" aria-label="这本书尚未录入封面"><i class="bi bi-book" aria-hidden="true"></i><span>封面未录入</span></div>
+                                {% endif %}
+                            </div>
+                            <div class="book-detail-preview-copy">
+                                <p class="book-detail-eyebrow">馆藏书目 · 详情</p>
+                                <h2>{{ book.title }}</h2>
+                                <div class="book-detail-author-block">
+                                    {% if book.author.portrait_image %}
+                                    <img src="{{ book.author.portrait_image.url }}" alt="{{ book.author.author_name }}真实肖像">
+                                    {% else %}
+                                    <span class="book-detail-author-empty" aria-hidden="true"><i class="bi bi-person"></i></span>
+                                    {% endif %}
+                                    <span><small>作者</small><strong>{{ book.author.author_name|default:"暂无作者信息" }}</strong></span>
+                                    {% if book.author.portrait_image %}<em>已核实肖像</em>{% else %}<em>暂无可靠肖像</em>{% endif %}
+                                </div>
+                                <p class="book-detail-rating">
                                     {% for i in "12345" %}{% if book.average_rating >= forloop.counter %}<i class="bi bi-star-fill rating-star-filled" aria-hidden="true"></i>{% else %}<i class="bi bi-star rating-star-empty" aria-hidden="true"></i>{% endif %}{% endfor %}
-                                    <strong>{{ book.average_rating }}</strong>/5
-                                    <span class="text-muted">（{{ book.reviews.count }} 条书评）</span>
+                                    <strong>{{ book.average_rating }}</strong><span>/ 5</span>
+                                    <span class="text-muted">{{ book.reviews.count }} 条书评</span>
+                                </p>
+                                <div class="book-detail-preview-facts">
+                                    <span><small>分类</small>{{ book.active_category.category_name|default:"未分类" }}</span>
+                                    <span><small>出版年份</small>{{ book.publication_year|default:"未注明" }}</span>
+                                    <span><small>ISBN</small>{{ book.isbn|default:"未注明" }}</span>
+                                </div>
+                                <p class="book-detail-stock {% if book.available_copies == 0 %}is-unavailable{% endif %}">
+                                    <i class="bi {% if book.available_copies > 0 %}bi-check-circle{% else %}bi-bookmark{% endif %}" aria-hidden="true"></i>
+                                    {% if book.available_copies > 0 %}馆藏可借 {{ book.available_copies }} 册{% else %}当前暂无可借副本{% endif %}
                                 </p>
                             </div>
                         </div>
